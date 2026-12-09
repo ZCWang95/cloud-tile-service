@@ -63,6 +63,12 @@ variable "create_github_oidc_provider" {
   default     = true
 }
 
+variable "planet_mosaic_prefixes" {
+  description = "Planet basemap mosaic name prefixes the /planet-tiles/ proxy will serve."
+  type        = list(string)
+  default     = ["ps_biweekly_visual_subscription_", "global_monthly_"]
+}
+
 variable "image_tag" {
   description = "Tag of the image in ECR that the task runs."
   type        = string
@@ -100,9 +106,9 @@ variable "schedule_timezone" {
 }
 
 variable "schedule_enabled" {
-  description = "Set to false to deploy everything without starting the daily runs yet."
+  description = "Run the pipeline automatically every day. Off by default: runs are started by hand with scripts/run_date.sh."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "extra_environment" {

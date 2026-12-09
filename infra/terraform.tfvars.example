@@ -2,6 +2,7 @@ region      = "us-west-2"
 bucket_name = "snowviz-platform-tiles"
 
 # alert_email       = "you@example.com"
+# schedule_enabled    = true   # run daily; off by default (use scripts/run_date.sh)
 # schedule_expression = "cron(0 12 * * ? *)"
 # schedule_timezone   = "America/Los_Angeles"
 # extra_environment = {

@@ -43,3 +43,24 @@ output "frontend_deploy_role_arn" {
   description = "Role the SnowViz GitHub Actions workflow assumes to deploy (set as the AWS_ROLE_ARN repository variable)."
   value       = aws_iam_role.frontend_deploy.arn
 }
+
+output "planet_kvs_arn" {
+  description = "KeyValueStore holding the Planet key for the basemap proxy (set with scripts/set_planet_key.sh)."
+  value       = aws_cloudfront_key_value_store.planet.arn
+}
+
+output "cluster" {
+  value = aws_ecs_cluster.main.name
+}
+
+output "task_subnets" {
+  value = local.subnet_ids
+}
+
+output "task_security_group" {
+  value = aws_security_group.task.id
+}
+
+output "assign_public_ip" {
+  value = var.assign_public_ip
+}
