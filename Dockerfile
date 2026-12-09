@@ -25,7 +25,7 @@ ENV GDAL2TILES_CMD="/usr/bin/python3 -m osgeo_utils.gdal2tiles" \
     WORK_DIR=/tmp/tile-service \
     PYTHONUNBUFFERED=1
 
-RUN useradd --create-home --uid 1000 tiles
+RUN useradd --create-home tiles
 USER tiles
 
 CMD ["python", "-m", "tile_service"]
