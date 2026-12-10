@@ -50,6 +50,10 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
 resource "aws_cloudfront_response_headers_policy" "cors" {
   name = "${var.name}-tiles-cors"
   cors_config {
@@ -79,6 +83,17 @@ resource "aws_cloudfront_distribution" "tiles" {
     origin_access_control_id = aws_cloudfront_origin_access_control.tiles.id
   }
 
+  origin {
+    domain_name = "tiles.planet.com"
+    origin_id   = "planet-tiles"
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "tiles-s3"
     viewer_protocol_policy     = "redirect-to-https"
@@ -86,6 +101,40 @@ resource "aws_cloudfront_distribution" "tiles" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.cors.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.site_index.arn
+    }
+  }
+
+  # Planet basemaps, with the API key added at the edge (see planet_proxy.tf).
+  ordered_cache_behavior {
+    path_pattern             = "/planet-tiles/*"
+    target_origin_id         = "planet-tiles"
+    viewer_protocol_policy   = "redirect-to-https"
+    allowed_methods          = ["GET", "HEAD"]
+    cached_methods           = ["GET", "HEAD"]
+    compress                 = true
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_optimized.id
+    origin_request_policy_id = aws_cloudfront_origin_request_policy.planet_tiles.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.planet_tiles.arn
+    }
+  }
+
+  # Date lists (ps_daily.txt, ...) change daily; never serve a stale copy.
+  ordered_cache_behavior {
+    path_pattern               = "*.txt"
+    target_origin_id           = "tiles-s3"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.cors.id
   }
 
@@ -102,9 +151,12 @@ resource "aws_cloudfront_distribution" "tiles" {
 
 data "aws_iam_policy_document" "tiles_bucket" {
   statement {
-    sid       = "CloudFrontReadTiles"
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*"]
+    sid     = "CloudFrontReadPublicPrefixes"
+    actions = ["s3:GetObject"]
+    resources = [
+      for prefix in distinct([var.tiles_prefix, var.public_data_prefix, var.site_prefix]) :
+      "${aws_s3_bucket.tiles.arn}/${prefix}/*"
+    ]
     principals {
       type        = "Service"
       identifiers = ["cloudfront.amazonaws.com"]

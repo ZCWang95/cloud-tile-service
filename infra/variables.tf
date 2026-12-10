@@ -18,7 +18,7 @@ variable "bucket_name" {
 variable "aoi_key" {
   description = "S3 key of the AOI GeoJSON passed to planetcoveragefinder."
   type        = string
-  default     = "data/svr_quad_13.geojson"
+  default     = "data/svr_quads.geojson"
 }
 
 variable "state_key" {
@@ -31,6 +31,42 @@ variable "tiles_prefix" {
   description = "S3 prefix tiles are written under (<prefix>/<YYYYMMDD>/<z>/<x>/<y>.png). Only this prefix is served by CloudFront."
   type        = string
   default     = "data/planet_daily"
+}
+
+variable "public_data_prefix" {
+  description = "S3 prefix readable through CloudFront for the web app (date lists, tiles, other map layers)."
+  type        = string
+  default     = "data"
+}
+
+variable "site_prefix" {
+  description = "S3 prefix the SnowViz web app is deployed to; served at https://<cloudfront>/ and /<site_prefix>/."
+  type        = string
+  default     = "app"
+}
+
+variable "frontend_repo" {
+  description = "GitHub repository (owner/name, exact case) whose Actions may deploy the web app."
+  type        = string
+  default     = "ZCWang95/SnowViz"
+}
+
+variable "frontend_branch" {
+  description = "Branch of frontend_repo allowed to deploy."
+  type        = string
+  default     = "main"
+}
+
+variable "create_github_oidc_provider" {
+  description = "Create the account's GitHub Actions OIDC provider. Set to false if the account already has one."
+  type        = bool
+  default     = true
+}
+
+variable "planet_mosaic_prefixes" {
+  description = "Planet basemap mosaic name prefixes the /planet-tiles/ proxy will serve."
+  type        = list(string)
+  default     = ["ps_biweekly_visual_subscription_", "global_monthly_"]
 }
 
 variable "image_tag" {
@@ -70,9 +106,9 @@ variable "schedule_timezone" {
 }
 
 variable "schedule_enabled" {
-  description = "Set to false to deploy everything without starting the daily runs yet."
+  description = "Run the pipeline automatically every day. Off by default: runs are started by hand with scripts/run_date.sh."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "extra_environment" {

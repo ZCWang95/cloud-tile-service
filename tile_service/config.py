@@ -12,7 +12,7 @@ class ConfigError(Exception):
 class Settings:
     bucket: str
     planet_api_key: str
-    aoi_key: str = "data/svr_quad_13.geojson"
+    aoi_key: str = "data/svr_quads.geojson"
     state_key: str = "data/ps_daily.txt"
     tiles_prefix: str = "data/planet_daily"
     # YYYY-MM-DD; defaults to today's UTC date when unset.
