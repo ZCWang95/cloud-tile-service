@@ -74,3 +74,12 @@ output "public_site_url" {
   description = "Public S3 address of the SnowViz web app."
   value       = var.public_site_bucket != "" ? "https://${var.public_site_bucket}.s3.${var.region}.amazonaws.com/${var.site_prefix}/index.html" : null
 }
+
+output "aoi_prefix" {
+  value = var.aoi_prefix
+}
+
+output "github_run_role_arn" {
+  description = "Role the Run tiles workflow assumes (the AWS_ROLE_ARN variable of the pipeline repository)."
+  value       = var.pipeline_repo != "" ? aws_iam_role.github_run[0].arn : null
+}

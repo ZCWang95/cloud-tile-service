@@ -44,7 +44,9 @@ day, with no 15-minute limit (unlike Lambda), up to 200 GiB of scratch disk, and
 | `infra/` | Terraform: S3, CloudFront (web app, data, Planet basemap proxy), ECR, ECS, Scheduler, IAM, Secrets Manager, alerts, SnowViz deploy role |
 | `scripts/push_image.sh` | Build and push the image to ECR |
 | `scripts/set_planet_key.sh` | Store the Planet API key in Secrets Manager and the CloudFront KeyValueStore |
-| `scripts/run_date.sh` | Process one date on ECS and follow its logs |
+| `scripts/run_date.sh` | Process one date (and optionally a named AOI) on ECS |
+| `aoi/` | Named AOIs (`<name>.geojson`), uploaded to `data/aoi/` when a run uses them |
+| `.github/workflows/run_tiles.yml` | "Run tiles": start a run from GitHub with a date and AOI |
 
 ## Configuration
 
@@ -95,6 +97,48 @@ scripts/run_date.sh 2026-12-05
 Runs are started by hand: `scripts/run_date.sh YYYY-MM-DD` processes one date and follows the logs.
 Nothing is backfilled, and a date already in `ps_daily.txt` is skipped. To run every day
 automatically instead, set `schedule_enabled = true` in `terraform.tfvars` and apply.
+
+### Running a date for any AOI
+
+All processing runs in AWS (ECS Fargate); starting a run only needs a few API calls, from this
+computer or from GitHub.
+
+| AOI | AOI file | Tiles | Processed dates |
+|---|---|---|---|
+| main (no `--aoi`) | `data/svr_quads.geojson` | `data/planet_daily/<YYYYMMDD>/` | `data/ps_daily.txt` |
+| `--aoi <name>` | `data/aoi/<name>.geojson` | `data/planet_daily/<name>/<YYYYMMDD>/` | `data/planet_daily/<name>/ps_daily.txt` |
+
+To add an AOI, commit a GeoJSON FeatureCollection (WGS84) as `aoi/<name>.geojson`; `<name>` is
+lowercase letters, digits, `_` and `-`. Each run uploads it to `data/aoi/` first, so edits take
+effect on the next run. Example: `aoi/black_river_maverick.geojson`, a 4.4 km box around the
+Maverick Fork SNOTEL station in the upper Black River, Arizona.
+
+From this computer:
+
+```bash
+scripts/run_date.sh 2026-12-06 --aoi black_river_maverick          # follow the log
+scripts/run_date.sh 2026-12-06 --aoi black_river_maverick --wait   # wait, then exit 0/1
+```
+
+From GitHub (website or mobile app), with no local setup: **Actions → Run tiles → Run workflow**,
+then enter the date (empty: yesterday, UTC) and AOI name (empty: main AOI). The job waits for the
+run, prints the task's log, and fails if the run fails. It uses the `cloud-tile-service-github-run`
+role through GitHub OIDC (no stored AWS keys), which may only run from `main`. It needs these
+repository variables, from `terraform output`:
+
+| Variable | Value |
+|---|---|
+| `AWS_ROLE_ARN` | `github_run_role_arn` |
+| `TILE_BUCKET` | `bucket` |
+| `ECS_CLUSTER` | `cluster` |
+| `TASK_SUBNETS` | `task_subnets`, comma-separated |
+| `TASK_SECURITY_GROUP` | `task_security_group` |
+| `ASSIGN_PUBLIC_IP` | `ENABLED` if `assign_public_ip` is true, else `DISABLED` |
+| `LOG_GROUP` | `log_group` |
+
+Tiles for a named AOI are served at
+`https://<cloudfront-domain>/data/planet_daily/<name>/<YYYYMMDD>/{z}/{x}/{y}.png`
+(TMS, so `tms: true` in Leaflet). SnowViz shows only the main AOI's tiles for now.
 
 To deploy a code change, run `scripts/push_image.sh` again. The task uses `:latest`, so the next run
 picks up the new image. Use `image_tag` to pin a specific version.

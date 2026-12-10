@@ -164,3 +164,21 @@ variable "public_site_bucket" {
   type        = string
   default     = "asu-chi-snowviz"
 }
+
+variable "aoi_prefix" {
+  description = "S3 prefix for named AOIs: <aoi_prefix>/<name>.geojson, run with scripts/run_date.sh --aoi <name>."
+  type        = string
+  default     = "data/aoi"
+}
+
+variable "pipeline_repo" {
+  description = "GitHub repository (owner/name, exact case) whose Actions may start pipeline runs (.github/workflows/run_tiles.yml). Empty to skip."
+  type        = string
+  default     = "ZCWang95/cloud-tile-service"
+}
+
+variable "pipeline_branch" {
+  description = "Branch of pipeline_repo allowed to start runs."
+  type        = string
+  default     = "main"
+}

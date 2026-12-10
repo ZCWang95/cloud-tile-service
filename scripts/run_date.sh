@@ -1,32 +1,103 @@
 #!/usr/bin/env bash
-# Start one pipeline run on ECS for a given date, then follow its logs.
-# Dates already listed in data/ps_daily.txt are skipped, so re-running a date is safe.
-# Usage: scripts/run_date.sh YYYY-MM-DD
+# Start one pipeline run on ECS (Fargate) for a date, optionally for a named AOI.
+#
+# Usage: scripts/run_date.sh YYYY-MM-DD [--aoi NAME] [--wait]
+#
+#   (no --aoi)   The main AOI: data/svr_quads.geojson -> data/planet_daily/<YYYYMMDD>/,
+#                processed dates in data/ps_daily.txt.
+#   --aoi NAME   data/aoi/NAME.geojson -> data/planet_daily/NAME/<YYYYMMDD>/,
+#                processed dates in data/planet_daily/NAME/ps_daily.txt.
+#                If aoi/NAME.geojson exists in this repository it is uploaded first, so adding
+#                an AOI is: put the GeoJSON in aoi/, then run. NAME: lowercase letters, digits, _ and -.
+#   --wait       Wait for the task to finish, print its log, and exit non-zero if it failed
+#                (used by .github/workflows/run_tiles.yml). Without it, follow the log live;
+#                Ctrl-C stops following but the task keeps running in AWS.
+#
+# Dates already in the AOI's processed-dates list are skipped, so re-running a date is safe.
+# Settings come from `terraform output` in infra/, or from these environment variables when set
+# (as in GitHub Actions, where there is no Terraform state):
+#   TILE_BUCKET ECS_CLUSTER TASK_SUBNETS (comma-separated) TASK_SECURITY_GROUP
+#   ASSIGN_PUBLIC_IP (ENABLED|DISABLED) LOG_GROUP AWS_REGION AOI_PREFIX
 set -euo pipefail
 
-if [[ ! "${1:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-  echo "Usage: $0 YYYY-MM-DD" >&2
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+
+RUN_DATE="" AOI="" WAIT=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --aoi) [[ $# -ge 2 ]] || usage; AOI="$2"; shift 2 ;;
+    --aoi=*) AOI="${1#--aoi=}"; shift ;;
+    --wait) WAIT=true; shift ;;
+    -h|--help) usage ;;
+    *) [[ -z "$RUN_DATE" ]] && RUN_DATE="$1" || usage; shift ;;
+  esac
+done
+[[ "$RUN_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || usage
+if [[ -n "$AOI" && ! "$AOI" =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
+  echo "AOI name must be lowercase letters, digits, _ or - (got '$AOI')" >&2
   exit 1
 fi
-RUN_DATE="$1"
 
 cd "$(dirname "$0")/.."
 tf() { terraform -chdir=infra output -raw "$1"; }
-tf_json() { terraform -chdir=infra output -json "$1"; }
 
-CLUSTER="$(tf cluster)"
-LOG_GROUP="$(tf log_group)"
-REGION="$(tf ecr_repository_url | cut -d. -f4)"
-SUBNETS="$(tf_json task_subnets | tr -d '[]" ')"
-SG="$(tf task_security_group)"
-PUBLIC_IP="$( [ "$(tf_json assign_public_ip)" = "true" ] && echo ENABLED || echo DISABLED )"
+TILE_BUCKET="${TILE_BUCKET:-$(tf bucket)}"
+ECS_CLUSTER="${ECS_CLUSTER:-$(tf cluster)}"
+LOG_GROUP="${LOG_GROUP:-$(tf log_group)}"
+AWS_REGION="${AWS_REGION:-$(tf ecr_repository_url | cut -d. -f4)}"
+TASK_SUBNETS="${TASK_SUBNETS:-$(terraform -chdir=infra output -json task_subnets | tr -d '[]" \n')}"
+TASK_SECURITY_GROUP="${TASK_SECURITY_GROUP:-$(tf task_security_group)}"
+if [[ -z "${ASSIGN_PUBLIC_IP:-}" ]]; then
+  [[ "$(terraform -chdir=infra output -json assign_public_ip)" == "true" ]] && ASSIGN_PUBLIC_IP=ENABLED || ASSIGN_PUBLIC_IP=DISABLED
+fi
+AOI_PREFIX="${AOI_PREFIX:-$(tf aoi_prefix 2>/dev/null || echo data/aoi)}"
+export AWS_REGION
 
-TASK_ARN="$(aws ecs run-task --region "$REGION" --cluster "$CLUSTER" \
-  --task-definition "$CLUSTER" --launch-type FARGATE \
-  --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SG],assignPublicIp=$PUBLIC_IP}" \
-  --overrides "{\"containerOverrides\":[{\"name\":\"tile-service\",\"environment\":[{\"name\":\"RUN_DATE\",\"value\":\"$RUN_DATE\"}]}]}" \
+ENV_JSON="{\"name\":\"RUN_DATE\",\"value\":\"$RUN_DATE\"}"
+if [[ -n "$AOI" ]]; then
+  AOI_KEY="$AOI_PREFIX/$AOI.geojson"
+  if [[ -f "aoi/$AOI.geojson" ]]; then
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("features"), "no features"' "aoi/$AOI.geojson" \
+      || { echo "aoi/$AOI.geojson is not a GeoJSON FeatureCollection with features" >&2; exit 1; }
+    aws s3 cp "aoi/$AOI.geojson" "s3://$TILE_BUCKET/$AOI_KEY" --content-type application/geo+json --only-show-errors
+    echo "Uploaded aoi/$AOI.geojson to s3://$TILE_BUCKET/$AOI_KEY"
+  elif ! aws s3api head-object --bucket "$TILE_BUCKET" --key "$AOI_KEY" >/dev/null 2>&1; then
+    echo "No AOI named '$AOI': neither aoi/$AOI.geojson here nor s3://$TILE_BUCKET/$AOI_KEY exists" >&2
+    exit 1
+  fi
+  ENV_JSON+=",{\"name\":\"AOI_KEY\",\"value\":\"$AOI_KEY\"}"
+  ENV_JSON+=",{\"name\":\"TILES_PREFIX\",\"value\":\"data/planet_daily/$AOI\"}"
+  ENV_JSON+=",{\"name\":\"STATE_KEY\",\"value\":\"data/planet_daily/$AOI/ps_daily.txt\"}"
+fi
+
+TASK_ARN="$(aws ecs run-task --cluster "$ECS_CLUSTER" \
+  --task-definition "$ECS_CLUSTER" --launch-type FARGATE \
+  --network-configuration "awsvpcConfiguration={subnets=[$TASK_SUBNETS],securityGroups=[$TASK_SECURITY_GROUP],assignPublicIp=$ASSIGN_PUBLIC_IP}" \
+  --overrides "{\"containerOverrides\":[{\"name\":\"tile-service\",\"environment\":[$ENV_JSON]}]}" \
   --query 'tasks[0].taskArn' --output text)"
+TASK_ID="${TASK_ARN##*/}"
+STREAM="run/tile-service/$TASK_ID"
 
-echo "Started $TASK_ARN for $RUN_DATE"
-echo "Following logs (Ctrl-C stops following; the task keeps running)..."
-aws logs tail "$LOG_GROUP" --region "$REGION" --since 1m --follow
+echo "Started task $TASK_ID for $RUN_DATE, AOI: ${AOI:-main (svr_quads)}"
+echo "Tiles: s3://$TILE_BUCKET/data/planet_daily/${AOI:+$AOI/}${RUN_DATE//-/}/"
+
+if ! $WAIT; then
+  echo "Following its log (Ctrl-C stops following; the task keeps running)..."
+  exec aws logs tail "$LOG_GROUP" --log-stream-names "$STREAM" --since 5m --follow
+fi
+
+# --wait: poll until the task stops (Planet orders can take hours), then report.
+while true; do
+  STATUS="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].lastStatus' --output text)"
+  [[ "$STATUS" == "STOPPED" ]] && break
+  echo "$(date -u +%H:%M:%S) task is $STATUS"
+  sleep 30
+done
+EXIT_CODE="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)"
+REASON="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].stoppedReason' --output text)"
+
+echo "----- task log -----"
+aws logs tail "$LOG_GROUP" --log-stream-names "$STREAM" --since 6h --format short || true
+echo "--------------------"
+echo "Task stopped: $REASON (exit code $EXIT_CODE)"
+[[ "$EXIT_CODE" == "0" ]]
