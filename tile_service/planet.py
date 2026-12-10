@@ -5,7 +5,7 @@ import subprocess
 import time
 import zipfile
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence
 
 import requests
 
@@ -25,11 +25,27 @@ def parse_order_ids(pcf_output: str) -> List[str]:
     return list(dict.fromkeys(re.findall(r"Order ID ([\w-]+)", pcf_output)))
 
 
-def find_orders(aoi_path: str, date: str, min_cover: int, work_dir: str, harmonize: str = "") -> List[str]:
-    """Run planetcoveragefinder for one date and place orders for the AOIs it can cover."""
+def find_orders(
+    aoi_path: str,
+    date: str,
+    min_cover: int,
+    work_dir: str,
+    harmonize: str = "",
+    max_clouds: int = 100,
+    cloud_mask_types: Sequence[str] = (),
+) -> List[str]:
+    """Run planetcoveragefinder for one date and place orders for the AOIs it can cover.
+
+    With max_clouds < 100, pcf downloads each candidate scene's UDM2 and skips the date for an AOI
+    when the cloud_mask_types (e.g. cloud, shadow) cover more than max_clouds percent of it.
+    """
     command = ["pcf", aoi_path, date, "-t", str(min_cover), "--order"]
     if harmonize:
         command += ["--harmonize", harmonize]
+    if max_clouds < 100:
+        command += ["-c", str(max_clouds)]
+        for mask_type in cloud_mask_types:
+            command += ["-m", mask_type]
     logger.info("Running %s", " ".join(command))
     result = subprocess.run(command, cwd=work_dir, capture_output=True, text=True)
     logger.info("pcf output:\n%s", result.stdout)
@@ -89,6 +105,10 @@ class OrdersClient:
         return paths
 
 
+def udm2_path(composite: Path) -> Path:
+    return composite.with_name(f"{composite.stem}_udm2.tif")
+
+
 def fetch_composites(client: OrdersClient, order_ids: List[str], download_dir: str, dest_dir: str) -> List[Path]:
     """Wait for each order, download it, and collect its composite.tif as <dest_dir>/<order_id>[_n].tif."""
     dest = Path(dest_dir)
@@ -108,5 +128,12 @@ def fetch_composites(client: OrdersClient, order_ids: List[str], download_dir: s
             target = dest / (f"{order_id}.tif" if i == 0 else f"{order_id}_{i}.tif")
             shutil.move(str(tif), target)
             composites.append(target)
+            # The composite of the order's UDM2 (cloud, shadow, haze...) sits next to it; keep it
+            # as <name>_udm2.tif for the snow cover step.
+            udm2 = tif.with_name("composite_udm2.tif")
+            if udm2.exists():
+                shutil.move(str(udm2), udm2_path(target))
+            else:
+                logger.warning("Order %s has no composite_udm2.tif next to %s", order_id, tif.name)
         shutil.rmtree(order_dir, ignore_errors=True)
     return composites

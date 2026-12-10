@@ -46,7 +46,7 @@ def test_skips_when_too_few_orders(settings, monkeypatch):
 def test_success_uploads_then_records_date(settings, monkeypatch):
     storage = FakeStorage({settings.state_key: "2024-01-01", settings.aoi_key: AOI})
     calls = {}
-    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work, harmonize: calls.setdefault("date", date) and ["a", "b"])
+    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work, harmonize, max_clouds, mask_types: calls.setdefault("date", date) and ["a", "b"])
     monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
 
     def fake_build_tiles(tifs, out_dir, scratch, **kwargs):
@@ -137,6 +137,9 @@ def test_settings_snow_and_harmonize_env():
     assert (s.snow_weights, s.snow_prefix, s.snow_batch_size, s.harmonize) == ("/w.pt", "data/asu_snow/x", 2, "Sentinel-2")
     s = Settings.from_env({**base, "SNOW_WEIGHTS": "none", "HARMONIZE": "none"})
     assert (s.snow_weights, s.harmonize) == ("", "")
+    s = Settings.from_env({**base, "MAX_CLOUDS": "30", "CLOUD_MASK_TYPES": "cloud, haze"})
+    assert (s.max_clouds, s.cloud_mask_types) == (30, ("cloud", "haze"))
+    assert Settings.from_env(base).cloud_mask_types == ("cloud", "shadow")
 
 
 def test_skips_single_feature_aoi_without_orders(settings, monkeypatch):

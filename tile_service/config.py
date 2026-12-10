@@ -1,7 +1,7 @@
 import os
 from dataclasses import dataclass
 from datetime import date
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Tuple
 
 
 class ConfigError(Exception):
@@ -31,6 +31,9 @@ class Settings:
     # Planet harmonize tool target for orders ("" for none). SnowSeg was trained on Sentinel-2 harmonized
     # surface reflectance, so keep this when snow cover is on.
     harmonize: str = "Sentinel-2"
+    # Skip a date for an AOI when UDM2 cloud_mask_types cover more than this percent of it (100: off).
+    max_clouds: int = 20
+    cloud_mask_types: Tuple[str, ...] = ("cloud", "shadow")
     # SnowSeg UNet state dict; snow cover is skipped when empty. The image sets it.
     snow_weights: str = ""
     snow_prefix: str = "data/asu_snow"
@@ -65,6 +68,7 @@ class Settings:
             "ORDER_POLL_SECONDS": "order_poll_seconds",
             "UPLOAD_WORKERS": "upload_workers",
             "SNOW_BATCH_SIZE": "snow_batch_size",
+            "MAX_CLOUDS": "max_clouds",
         }
         for name, field in string_vars.items():
             if env.get(name):
@@ -77,6 +81,8 @@ class Settings:
                     raise ConfigError(f"{name} must be an integer, got {env[name]!r}")
         if env.get("MIN_ORDER_FRACTION"):
             overrides["min_order_fraction"] = float(env["MIN_ORDER_FRACTION"])
+        if "CLOUD_MASK_TYPES" in env:
+            overrides["cloud_mask_types"] = tuple(t.strip() for t in env["CLOUD_MASK_TYPES"].split(",") if t.strip())
         if "HARMONIZE" in env:
             value = env["HARMONIZE"].strip()
             overrides["harmonize"] = "" if value.lower() in ("", "none", "off") else value

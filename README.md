@@ -20,6 +20,12 @@ Each run:
    `data/asu_snow/<YYYYMMDD>/` and adds the date to `data/asu_snow_dates.txt`. The basemap date is
    recorded first, so a snow cover failure fails the task (and alerts) without re-ordering imagery.
 
+Clouds are filtered twice. When ordering, `pcf` downloads each candidate scene's UDM2 and skips the
+date for an AOI if cloud and cloud shadow cover more than `MAX_CLOUDS` percent of it (default 20). In
+the snow cover step, pixels the order's composite UDM2 flags as cloud, heavy haze or shadow become no
+data, because the model only sees R, G, B and would call cloud snow. (Bright snow is sometimes
+flagged as cloud by UDM2; the masked pixel count is logged per composite.)
+
 Orders use Planet's harmonize tool (`HARMONIZE`, default `Sentinel-2`), because SnowSeg was trained on
 Sentinel-2 harmonized PlanetScope surface reflectance. The UNet weights (release v1.0 of
 snow-seg, MIT) are baked into the image, pinned by checksum.
@@ -79,6 +85,8 @@ Set on the ECS task by Terraform; override or add values with `extra_environment
 | `ORDER_TIMEOUT_SECONDS` | `14400` | Give up waiting for a Planet order after this long |
 | `ORDER_POLL_SECONDS` | `30` | Order status polling interval |
 | `UPLOAD_WORKERS` | `32` | Parallel S3 uploads |
+| `MAX_CLOUDS` | `20` | Skip a date for an AOI above this UDM2 cloud percentage (`100`: no screening) |
+| `CLOUD_MASK_TYPES` | `cloud,shadow` | UDM2 classes counted as cloud for `MAX_CLOUDS` (`pcf -m`) |
 | `HARMONIZE` | `Sentinel-2` | Planet harmonize target for orders; `none` for none |
 | `SNOW_WEIGHTS` | set in the image | SnowSeg UNet state dict; `none` skips snow cover |
 | `SNOW_PREFIX` | `data/asu_snow` | Where snow cover tiles are written |

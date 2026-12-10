@@ -41,7 +41,8 @@ def run(settings: Settings, storage: S3Storage, orders: OrdersClient, today: Opt
     aoi_path.write_text(aoi, encoding="utf-8")
     feature_count = len(json.loads(aoi).get("features", []))
 
-    order_ids = find_orders(str(aoi_path), run_date, settings.min_cover, str(work), settings.harmonize)
+    order_ids = find_orders(str(aoi_path), run_date, settings.min_cover, str(work), settings.harmonize,
+                            settings.max_clouds, settings.cloud_mask_types)
     logger.info("Orders placed: %s", order_ids)
     # max(1, ...): with one AOI feature, floor(0.5) would let a run with no orders through.
     if len(order_ids) < max(1, math.floor(feature_count * settings.min_order_fraction)):
