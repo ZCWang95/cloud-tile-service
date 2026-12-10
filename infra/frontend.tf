@@ -1,19 +1,26 @@
 # The SnowViz web app is served from s3://<bucket>/<site_prefix>/ through the same
 # CloudFront distribution as the tiles, so it can load data/ without CORS.
 
-# "/" and any ".../" under the site go to index.html (S3 has no directory indexes).
+# "/" and "/<site_prefix>" redirect to "/<site_prefix>/", so the page's relative asset URLs
+# (layers.js, css/...) resolve under the site prefix. Any ".../" under the site is then served
+# its index.html (S3 has no directory indexes).
 resource "aws_cloudfront_function" "site_index" {
   name    = "${var.name}-site-index"
   runtime = "cloudfront-js-2.0"
-  comment = "Serve the SnowViz index page for directory URLs"
+  comment = "Redirect / to the SnowViz app and serve index.html for directory URLs"
   publish = true
   code    = <<-EOF
     function handler(event) {
       var request = event.request;
       var uri = request.uri;
       if (uri === "/" || uri === "/${var.site_prefix}") {
-        request.uri = "/${var.site_prefix}/index.html";
-      } else if (uri.startsWith("/${var.site_prefix}/") && uri.endsWith("/")) {
+        return {
+          statusCode: 301,
+          statusDescription: "Moved Permanently",
+          headers: { location: { value: "/${var.site_prefix}/" } }
+        };
+      }
+      if (uri.startsWith("/${var.site_prefix}/") && uri.endsWith("/")) {
         request.uri = uri + "index.html";
       }
       return request;
