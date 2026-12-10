@@ -45,6 +45,7 @@ day, with no 15-minute limit (unlike Lambda), up to 200 GiB of scratch disk, and
 | `scripts/push_image.sh` | Build and push the image to ECR |
 | `scripts/set_planet_key.sh` | Store the Planet API key in Secrets Manager and the CloudFront KeyValueStore |
 | `scripts/run_date.sh` | Process one date (and optionally a named AOI) on ECS |
+| `scripts/update_aoi_index.sh` | Rebuild `data/aoi/index.json` (named AOIs and extents) for SnowViz |
 | `aoi/` | Named AOIs (`<name>.geojson`), uploaded to `data/aoi/` when a run uses them |
 | `.github/workflows/run_tiles.yml` | "Run tiles": start a run from GitHub with a date and AOI |
 
@@ -138,7 +139,9 @@ repository variables, from `terraform output`:
 
 Tiles for a named AOI are served at
 `https://<cloudfront-domain>/data/planet_daily/<name>/<YYYYMMDD>/{z}/{x}/{y}.png`
-(TMS, so `tms: true` in Leaflet). SnowViz shows only the main AOI's tiles for now.
+(TMS, so `tms: true` in Leaflet). Each `--aoi` run also rebuilds `data/aoi/index.json`
+(`scripts/update_aoi_index.sh`): every named AOI with its bounding box. SnowViz reads it, then each
+AOI's `ps_daily.txt`, so a new AOI's dates appear in its PS Daily calendar without a SnowViz change.
 
 To deploy a code change, run `scripts/push_image.sh` again. The task uses `:latest`, so the next run
 picks up the new image. Use `image_tag` to pin a specific version.
