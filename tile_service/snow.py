@@ -3,7 +3,7 @@
 The model was trained on harmonized PlanetScope surface reflectance (Salt-Verde, lidar labels). It
 takes raw reflectance in R, G, B order as 512 x 512 patches and returns two classes (no snow, snow).
 Each composite is predicted patch by patch into a mask GeoTIFF, the masks are colored like the
-SnowViz "ASU Snow Product" legend (snow dark blue, no snow white, no data transparent) and tiled.
+SnowViz "ASU Snow Product" legend (snow dark blue, no snow translucent white, no data transparent) and tiled.
 """
 import logging
 import shlex
@@ -23,7 +23,8 @@ NO_SNOW, SNOW, NODATA = 0, 1, 255
 # Composite bands are B, G, R, NIR; the model reads R, G, B.
 RGB_BANDS = (3, 2, 1)
 SNOW_RGBA = (5, 23, 93, 255)
-NO_SNOW_RGBA = (255, 255, 255, 255)
+# No snow is a light white veil so the imagery shows through; snow stays opaque.
+NO_SNOW_RGBA = (255, 255, 255, 90)
 
 
 def load_model(weights_path: str, threads: int = 0):
