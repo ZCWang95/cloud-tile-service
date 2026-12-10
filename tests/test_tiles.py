@@ -41,7 +41,7 @@ def test_build_tiles_passes_gdal2tiles_arguments(tmp_path, monkeypatch):
     tiles.build_tiles([Path("o1.tif")], str(tmp_path / "out"), str(tmp_path / "scratch"),
                       zoom="8-15", processes=6, gdal2tiles_cmd="/usr/bin/python3 -m osgeo_utils.gdal2tiles")
 
-    assert commands[-1] == ["/usr/bin/python3", "-m", "osgeo_utils.gdal2tiles", "-z", "8-15", "--processes=6",
+    assert commands[-1] == ["/usr/bin/python3", "-m", "osgeo_utils.gdal2tiles", "-z", "8-15", "--exclude", "--processes=6",
                             str(tmp_path / "scratch" / "planet_merged.vrt"), str(tmp_path / "out")]
     assert commands[-2][:2] == ["gdalbuildvrt", str(tmp_path / "scratch" / "planet_merged.vrt")]
     assert ["-scale", "1.0", "100.0", "0", "65535"] == commands[1][3:8]

@@ -67,4 +67,6 @@ def build_tiles(
 
     vrt = scratch / "planet_merged.vrt"
     run(["gdalbuildvrt", str(vrt)] + [str(p) for p in processed])
-    run(shlex.split(gdal2tiles_cmd) + ["-z", zoom, f"--processes={processes}", str(vrt), out_dir])
+    # --exclude skips fully transparent tiles: AOIs with several far-apart boxes would otherwise
+    # tile the whole bounding box and upload tens of thousands of empty PNGs.
+    run(shlex.split(gdal2tiles_cmd) + ["-z", zoom, "--exclude", f"--processes={processes}", str(vrt), out_dir])
