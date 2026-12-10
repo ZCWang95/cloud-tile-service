@@ -158,3 +158,9 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "public_site_bucket" {
+  description = "Bucket for a public copy of the SnowViz web app at https://<bucket>.s3.<region>.amazonaws.com/<site_prefix>/index.html. Empty to skip."
+  type        = string
+  default     = "asu-chi-snowviz"
+}
