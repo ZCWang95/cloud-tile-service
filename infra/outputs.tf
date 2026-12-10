@@ -64,3 +64,13 @@ output "task_security_group" {
 output "assign_public_ip" {
   value = var.assign_public_ip
 }
+
+output "public_site_bucket" {
+  description = "Bucket the SnowViz workflow also deploys to (the PUBLIC_SITE_BUCKET repository variable)."
+  value       = var.public_site_bucket
+}
+
+output "public_site_url" {
+  description = "Public S3 address of the SnowViz web app."
+  value       = var.public_site_bucket != "" ? "https://${var.public_site_bucket}.s3.${var.region}.amazonaws.com/${var.site_prefix}/index.html" : null
+}
