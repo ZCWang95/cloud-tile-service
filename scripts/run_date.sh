@@ -61,6 +61,8 @@ if [[ -n "$AOI" ]]; then
       || { echo "aoi/$AOI.geojson is not a GeoJSON FeatureCollection with features" >&2; exit 1; }
     aws s3 cp "aoi/$AOI.geojson" "s3://$TILE_BUCKET/$AOI_KEY" --content-type application/geo+json --only-show-errors
     echo "Uploaded aoi/$AOI.geojson to s3://$TILE_BUCKET/$AOI_KEY"
+    # The web app finds named AOIs (and their extents) through this index.
+    TILE_BUCKET="$TILE_BUCKET" AOI_PREFIX="$AOI_PREFIX" scripts/update_aoi_index.sh
   elif ! aws s3api head-object --bucket "$TILE_BUCKET" --key "$AOI_KEY" >/dev/null 2>&1; then
     echo "No AOI named '$AOI': neither aoi/$AOI.geojson here nor s3://$TILE_BUCKET/$AOI_KEY exists" >&2
     exit 1
