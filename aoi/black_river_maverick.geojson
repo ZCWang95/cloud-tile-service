@@ -1,0 +1,43 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "maverick_fork",
+   "properties": {
+    "name": "Upper Black River - Maverick Fork SNOTEL",
+    "snotel": "617:AZ:SNTL",
+    "snotel_lat": 33.92123,
+    "snotel_lon": -109.45872,
+    "elev_ft": 9210
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.48272,
+       33.90123
+      ],
+      [
+       -109.43472,
+       33.90123
+      ],
+      [
+       -109.43472,
+       33.94123
+      ],
+      [
+       -109.48272,
+       33.94123
+      ],
+      [
+       -109.48272,
+       33.90123
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

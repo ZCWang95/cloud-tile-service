@@ -1,0 +1,66 @@
+name: Run tiles
+
+# Start a tile run in AWS (ECS Fargate) for a date and AOI from the GitHub website or app:
+# Actions -> Run tiles -> Run workflow. The job waits for the run and fails if it fails.
+# AOIs: commit <name>.geojson to aoi/ in this repository (it is uploaded to S3 on each run),
+# or leave the box empty for the main AOI (data/svr_quads.geojson).
+# Repository variables (Settings -> Secrets and variables -> Actions), from `terraform output`:
+#   AWS_ROLE_ARN (github_run_role_arn), TILE_BUCKET (bucket), ECS_CLUSTER (cluster),
+#   TASK_SUBNETS (task_subnets, comma-separated), TASK_SECURITY_GROUP (task_security_group),
+#   ASSIGN_PUBLIC_IP (ENABLED or DISABLED), LOG_GROUP (log_group), AWS_REGION (optional, default us-west-2)
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Imagery date, YYYY-MM-DD (empty: yesterday, UTC)"
+        required: false
+        default: ""
+      aoi:
+        description: "AOI name, a file in aoi/ without .geojson (empty: main AOI)"
+        required: false
+        default: ""
+
+permissions:
+  id-token: write   # GitHub OIDC -> AWS role, no stored AWS keys
+  contents: read
+
+# One run per date and AOI at a time; runs for different dates or AOIs go in parallel.
+concurrency:
+  group: run-tiles-${{ inputs.aoi || 'main' }}-${{ inputs.date || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300   # Planet orders are given up after 4 hours
+
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-west-2' }}
+
+      - name: Run the pipeline and wait for it
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_AOI: ${{ inputs.aoi }}
+          TILE_BUCKET: ${{ vars.TILE_BUCKET }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          TASK_SUBNETS: ${{ vars.TASK_SUBNETS }}
+          TASK_SECURITY_GROUP: ${{ vars.TASK_SECURITY_GROUP }}
+          ASSIGN_PUBLIC_IP: ${{ vars.ASSIGN_PUBLIC_IP || 'ENABLED' }}
+          LOG_GROUP: ${{ vars.LOG_GROUP }}
+        run: |
+          DATE="${INPUT_DATE:-$(date -u -d yesterday +%F)}"
+          ARGS=("$DATE" --wait)
+          [ -n "$INPUT_AOI" ] && ARGS+=(--aoi "$INPUT_AOI")
+          scripts/run_date.sh "${ARGS[@]}"
+          {
+            echo "### Tile run: $DATE, AOI ${INPUT_AOI:-main}"
+            echo "Tiles: \`s3://$TILE_BUCKET/data/planet_daily/${INPUT_AOI:+$INPUT_AOI/}${DATE//-/}/\`"
+          } >> "$GITHUB_STEP_SUMMARY"

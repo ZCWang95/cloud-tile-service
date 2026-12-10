@@ -106,6 +106,10 @@ data "aws_iam_policy_document" "task" {
     resources = [
       "${aws_s3_bucket.tiles.arn}/${var.aoi_key}",
       "${aws_s3_bucket.tiles.arn}/${var.state_key}",
+      # Named AOIs (scripts/run_date.sh --aoi <name>) and their own processed-dates lists,
+      # which sit next to their tiles in <tiles_prefix>/<name>/ (already writable below).
+      "${aws_s3_bucket.tiles.arn}/${var.aoi_prefix}/*",
+      "${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*/ps_daily.txt",
     ]
   }
 
