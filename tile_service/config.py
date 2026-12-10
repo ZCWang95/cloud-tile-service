@@ -28,6 +28,14 @@ class Settings:
     work_dir: str = "/tmp/tile-service"
     gdal2tiles_cmd: str = "gdal2tiles"
     upload_workers: int = 32
+    # Planet harmonize tool target for orders ("" for none). SnowSeg was trained on Sentinel-2 harmonized
+    # surface reflectance, so keep this when snow cover is on.
+    harmonize: str = "Sentinel-2"
+    # SnowSeg UNet state dict; snow cover is skipped when empty. The image sets it.
+    snow_weights: str = ""
+    snow_prefix: str = "data/asu_snow"
+    snow_dates_key: str = "data/asu_snow_dates.txt"
+    snow_batch_size: int = 4
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -46,6 +54,9 @@ class Settings:
             "ZOOM_LEVELS": "zoom",
             "WORK_DIR": "work_dir",
             "GDAL2TILES_CMD": "gdal2tiles_cmd",
+            "SNOW_WEIGHTS": "snow_weights",
+            "SNOW_PREFIX": "snow_prefix",
+            "SNOW_DATES_KEY": "snow_dates_key",
         }
         int_vars = {
             "MIN_COVER": "min_cover",
@@ -53,6 +64,7 @@ class Settings:
             "ORDER_TIMEOUT_SECONDS": "order_timeout_seconds",
             "ORDER_POLL_SECONDS": "order_poll_seconds",
             "UPLOAD_WORKERS": "upload_workers",
+            "SNOW_BATCH_SIZE": "snow_batch_size",
         }
         for name, field in string_vars.items():
             if env.get(name):
@@ -65,8 +77,15 @@ class Settings:
                     raise ConfigError(f"{name} must be an integer, got {env[name]!r}")
         if env.get("MIN_ORDER_FRACTION"):
             overrides["min_order_fraction"] = float(env["MIN_ORDER_FRACTION"])
-        if "tiles_prefix" in overrides:
-            overrides["tiles_prefix"] = overrides["tiles_prefix"].strip("/")
+        if "HARMONIZE" in env:
+            value = env["HARMONIZE"].strip()
+            overrides["harmonize"] = "" if value.lower() in ("", "none", "off") else value
+        # "none" turns snow cover off for a run (an empty value can't be passed reliably).
+        if overrides.get("snow_weights", "").lower() in ("none", "off"):
+            overrides["snow_weights"] = ""
+        for field in ("tiles_prefix", "snow_prefix"):
+            if field in overrides:
+                overrides[field] = overrides[field].strip("/")
         if "run_date" in overrides:
             try:
                 date.fromisoformat(overrides["run_date"])

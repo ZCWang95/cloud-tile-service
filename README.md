@@ -14,6 +14,15 @@ Each run:
    `gdal2tiles` for zoom levels 8–15.
 6. Uploads the tiles to `s3://<bucket>/data/planet_daily/<YYYYMMDD>/`, then adds the date to
    `ps_daily.txt`. A failed run doesn't record the date, so the next run tries again.
+7. Snow cover: runs the [SnowSeg](https://github.com/ASUCenterForHydrologicInnovations/snow-seg) UNet
+   on each composite (CPU, 512 x 512 patches, R/G/B reflectance), colors the mask like the SnowViz
+   "ASU Snow Product" legend (snow dark blue, no snow white, no data transparent), tiles it to
+   `data/asu_snow/<YYYYMMDD>/` and adds the date to `data/asu_snow_dates.txt`. The basemap date is
+   recorded first, so a snow cover failure fails the task (and alerts) without re-ordering imagery.
+
+Orders use Planet's harmonize tool (`HARMONIZE`, default `Sentinel-2`), because SnowSeg was trained on
+Sentinel-2 harmonized PlanetScope surface reflectance. The UNet weights (release v1.0 of
+snow-seg, MIT) are baked into the image, pinned by checksum.
 
 ## AWS architecture
 
@@ -41,6 +50,8 @@ day, with no 15-minute limit (unlike Lambda), up to 200 GiB of scratch disk, and
 | `tile_service/storage.py` | S3 reads/writes and parallel tile upload |
 | `tile_service/planet.py` | Runs `pcf`, waits for and downloads Planet orders |
 | `tile_service/tiles.py` | GDAL processing and `gdal2tiles` |
+| `tile_service/snow.py` | SnowSeg inference, mask coloring and snow cover tiles |
+| `tile_service/snowseg/unet.py` | SnowSeg UNet (vendored from snow-seg, MIT) |
 | `infra/` | Terraform: S3, CloudFront (web app, data, Planet basemap proxy), ECR, ECS, Scheduler, IAM, Secrets Manager, alerts, SnowViz deploy role |
 | `scripts/push_image.sh` | Build and push the image to ECR |
 | `scripts/set_planet_key.sh` | Store the Planet API key in Secrets Manager and the CloudFront KeyValueStore |
@@ -68,6 +79,11 @@ Set on the ECS task by Terraform; override or add values with `extra_environment
 | `ORDER_TIMEOUT_SECONDS` | `14400` | Give up waiting for a Planet order after this long |
 | `ORDER_POLL_SECONDS` | `30` | Order status polling interval |
 | `UPLOAD_WORKERS` | `32` | Parallel S3 uploads |
+| `HARMONIZE` | `Sentinel-2` | Planet harmonize target for orders; `none` for none |
+| `SNOW_WEIGHTS` | set in the image | SnowSeg UNet state dict; `none` skips snow cover |
+| `SNOW_PREFIX` | `data/asu_snow` | Where snow cover tiles are written |
+| `SNOW_DATES_KEY` | `data/asu_snow_dates.txt` | Snow cover dates list (YYYY-MM-DD) |
+| `SNOW_BATCH_SIZE` | `4` | Patches per UNet forward pass |
 
 ## Deploying
 
@@ -108,6 +124,10 @@ computer or from GitHub.
 |---|---|---|---|
 | main (no `--aoi`) | `data/svr_quads.geojson` | `data/planet_daily/<YYYYMMDD>/` | `data/ps_daily.txt` |
 | `--aoi <name>` | `data/aoi/<name>.geojson` | `data/planet_daily/<name>/<YYYYMMDD>/` | `data/planet_daily/<name>/ps_daily.txt` |
+
+Snow cover follows the same layout: `data/asu_snow/<YYYYMMDD>/` with dates in
+`data/asu_snow_dates.txt` for the main AOI, `data/asu_snow/<name>/<YYYYMMDD>/` with dates in
+`data/asu_snow/<name>/asu_snow_dates.txt` for a named AOI.
 
 To add an AOI, commit a GeoJSON FeatureCollection (WGS84) as `aoi/<name>.geojson`; `<name>` is
 lowercase letters, digits, `_` and `-`. Each run uploads it to `data/aoi/` first, so edits take

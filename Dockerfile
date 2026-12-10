@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 FROM ghcr.io/osgeo/gdal:ubuntu-small-3.9.0
 
 RUN apt-get update \
@@ -14,6 +15,16 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# CPU-only PyTorch for the SnowSeg UNet (snow cover); the CUDA wheels would add ~4 GB.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.5.1 torchvision==0.20.1
+
+# SnowSeg UNet weights (MIT), pinned by checksum.
+ADD --checksum=sha256:68ec82315fc00261263bb92f72777ead23241ca09b17b5799916abe2c40293d5 \
+    https://github.com/maneeshsistla8/snow-seg/releases/download/v1.0/unet_model_weights_harmonized.pt \
+    /opt/snowseg/unet_model_weights_harmonized.pt
+RUN chmod 644 /opt/snowseg/unet_model_weights_harmonized.pt
+
 COPY planetcoveragefinder-main/ /tmp/planetcoveragefinder/
 RUN pip install --no-cache-dir /tmp/planetcoveragefinder && rm -rf /tmp/planetcoveragefinder
 
@@ -23,6 +34,7 @@ COPY tile_service/ tile_service/
 # PL_API_KEY and TILE_BUCKET are injected by the ECS task definition at runtime.
 ENV GDAL2TILES_CMD="/usr/bin/python3 -m osgeo_utils.gdal2tiles" \
     WORK_DIR=/tmp/tile-service \
+    SNOW_WEIGHTS=/opt/snowseg/unet_model_weights_harmonized.pt \
     PYTHONUNBUFFERED=1
 
 RUN useradd --create-home tiles

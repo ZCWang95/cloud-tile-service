@@ -34,10 +34,12 @@ locals {
 
   container_environment = merge(
     {
-      TILE_BUCKET  = aws_s3_bucket.tiles.bucket
-      AOI_KEY      = var.aoi_key
-      STATE_KEY    = var.state_key
-      TILES_PREFIX = var.tiles_prefix
+      TILE_BUCKET    = aws_s3_bucket.tiles.bucket
+      AOI_KEY        = var.aoi_key
+      STATE_KEY      = var.state_key
+      TILES_PREFIX   = var.tiles_prefix
+      SNOW_PREFIX    = var.snow_prefix
+      SNOW_DATES_KEY = var.snow_dates_key
       # gdal2tiles parallelism follows the task's vCPU count.
       TILE_PROCESSES = tostring(floor(var.task_cpu / 1024))
     },
@@ -110,19 +112,22 @@ data "aws_iam_policy_document" "task" {
       # which sit next to their tiles in <tiles_prefix>/<name>/ (already writable below).
       "${aws_s3_bucket.tiles.arn}/${var.aoi_prefix}/*",
       "${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*/ps_daily.txt",
+      # Snow cover date lists (main AOI and <snow_prefix>/<name>/asu_snow_dates.txt).
+      "${aws_s3_bucket.tiles.arn}/${var.snow_dates_key}",
+      "${aws_s3_bucket.tiles.arn}/${var.snow_prefix}/*",
     ]
   }
 
   statement {
     sid       = "WriteState"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.tiles.arn}/${var.state_key}"]
+    resources = ["${aws_s3_bucket.tiles.arn}/${var.state_key}", "${aws_s3_bucket.tiles.arn}/${var.snow_dates_key}"]
   }
 
   statement {
     sid       = "WriteTiles"
     actions   = ["s3:PutObject", "s3:AbortMultipartUpload"]
-    resources = ["${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*"]
+    resources = ["${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*", "${aws_s3_bucket.tiles.arn}/${var.snow_prefix}/*"]
   }
 
   # Lets a missing state file come back as 404 rather than 403.

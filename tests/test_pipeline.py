@@ -46,7 +46,7 @@ def test_skips_when_too_few_orders(settings, monkeypatch):
 def test_success_uploads_then_records_date(settings, monkeypatch):
     storage = FakeStorage({settings.state_key: "2024-01-01", settings.aoi_key: AOI})
     calls = {}
-    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work: calls.setdefault("date", date) and ["a", "b"])
+    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work, harmonize: calls.setdefault("date", date) and ["a", "b"])
     monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
 
     def fake_build_tiles(tifs, out_dir, scratch, **kwargs):
@@ -82,3 +82,58 @@ def test_settings_from_env():
 def test_settings_rejects_bad_env(env):
     with pytest.raises(ConfigError):
         Settings.from_env(env)
+
+
+def fake_tiles(tifs, out_dir, scratch, **kwargs):
+    Path(out_dir, "8").mkdir(parents=True)
+    Path(out_dir, "8", "1.png").write_bytes(b"x")
+
+
+def test_snow_cover_after_basemap(tmp_path, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=str(tmp_path / "work"), snow_weights="w.pt",
+                        snow_prefix="data/asu_snow/aoi1", snow_dates_key="data/asu_snow/aoi1/asu_snow_dates.txt")
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: AOI, settings.snow_dates_key: "2024-01-01\n"})
+    harmonize = {}
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: harmonize.setdefault("v", a[4]) and ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", fake_tiles)
+    monkeypatch.setattr(pipeline.snow, "load_model", lambda path, threads=0: "model")
+    monkeypatch.setattr(pipeline.snow, "build_snow_tiles",
+                        lambda model, tifs, out_dir, scratch, **k: fake_tiles(tifs, out_dir, scratch) or (3, 10))
+
+    assert pipeline.run(settings, storage, None, today="2024-01-05") == pipeline.SUCCESS
+    assert harmonize["v"] == "Sentinel-2"
+    assert storage.uploads == ["data/planet_daily/20240105", "data/asu_snow/aoi1/20240105"]
+    assert storage.objects[settings.snow_dates_key] == "2024-01-01\n2024-01-05"
+
+
+def test_snow_failure_keeps_basemap_date(tmp_path, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=str(tmp_path / "work"), snow_weights="w.pt")
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: AOI})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", fake_tiles)
+    monkeypatch.setattr(pipeline.snow, "load_model", lambda path, threads=0: "model")
+    monkeypatch.setattr(pipeline.snow, "build_snow_tiles", lambda *a, **k: (0, 1))
+
+    with pytest.raises(RuntimeError, match="snow cover"):
+        pipeline.run(settings, storage, None, today="2024-01-05")
+    assert storage.objects[settings.state_key] == "2024-01-05"
+    assert settings.snow_dates_key not in storage.objects
+
+
+def test_snow_off_by_default(settings, monkeypatch):
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: AOI})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", fake_tiles)
+    monkeypatch.setattr(pipeline.snow, "load_model", lambda *a, **k: pytest.fail("snow should be off"))
+    assert pipeline.run(settings, storage, None, today="2024-01-05") == pipeline.SUCCESS
+
+
+def test_settings_snow_and_harmonize_env():
+    base = {"TILE_BUCKET": "b", "PL_API_KEY": "k"}
+    s = Settings.from_env({**base, "SNOW_WEIGHTS": "/w.pt", "SNOW_PREFIX": "/data/asu_snow/x/", "SNOW_BATCH_SIZE": "2"})
+    assert (s.snow_weights, s.snow_prefix, s.snow_batch_size, s.harmonize) == ("/w.pt", "data/asu_snow/x", 2, "Sentinel-2")
+    s = Settings.from_env({**base, "SNOW_WEIGHTS": "none", "HARMONIZE": "none"})
+    assert (s.snow_weights, s.harmonize) == ("", "")
