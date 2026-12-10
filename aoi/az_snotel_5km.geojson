@@ -1,0 +1,913 @@
+{
+ "type": "FeatureCollection",
+ "name": "az_snotel_5km",
+ "description": "5 km x 5 km box centred on each Arizona SNOTEL station (Beaver Spring excluded); stations whose boxes overlap share one box.",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "snowslide_canyon",
+   "properties": {
+    "name": "Snowslide Canyon",
+    "stations": [
+     "Snowslide Canyon"
+    ],
+    "triplets": [
+     "927:AZ:SNTL"
+    ],
+    "elev_ft": [
+     9744
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.678371,
+       35.319181
+      ],
+      [
+       -111.623309,
+       35.319181
+      ],
+      [
+       -111.623309,
+       35.364399
+      ],
+      [
+       -111.678371,
+       35.364399
+      ],
+      [
+       -111.678371,
+       35.319181
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fort_valley",
+   "properties": {
+    "name": "Fort Valley",
+    "stations": [
+     "Fort Valley"
+    ],
+    "triplets": [
+     "1121:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7371
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.772296,
+       35.245121
+      ],
+      [
+       -111.717284,
+       35.245121
+      ],
+      [
+       -111.717284,
+       35.290339
+      ],
+      [
+       -111.772296,
+       35.290339
+      ],
+      [
+       -111.772296,
+       35.245121
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "chalender",
+   "properties": {
+    "name": "Chalender",
+    "stations": [
+     "Chalender"
+    ],
+    "triplets": [
+     "1139:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7035
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -112.089714,
+       35.239771
+      ],
+      [
+       -112.034706,
+       35.239771
+      ],
+      [
+       -112.034706,
+       35.284989
+      ],
+      [
+       -112.089714,
+       35.284989
+      ],
+      [
+       -112.089714,
+       35.239771
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "white_horse_lake",
+   "properties": {
+    "name": "White Horse Lake",
+    "stations": [
+     "White Horse Lake"
+    ],
+    "triplets": [
+     "861:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7203
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -112.177124,
+       35.119281
+      ],
+      [
+       -112.122196,
+       35.119281
+      ],
+      [
+       -112.122196,
+       35.164499
+      ],
+      [
+       -112.177124,
+       35.164499
+      ],
+      [
+       -112.177124,
+       35.119281
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fry",
+   "properties": {
+    "name": "Fry",
+    "stations": [
+     "Fry"
+    ],
+    "triplets": [
+     "488:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7236
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.872211,
+       35.050951
+      ],
+      [
+       -111.817329,
+       35.050951
+      ],
+      [
+       -111.817329,
+       35.096169
+      ],
+      [
+       -111.872211,
+       35.096169
+      ],
+      [
+       -111.872211,
+       35.050951
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "mormon_mountain",
+   "properties": {
+    "name": "Mormon Mountain + Mormon Mtn Summit",
+    "stations": [
+     "Mormon Mountain",
+     "Mormon Mtn Summit"
+    ],
+    "triplets": [
+     "640:AZ:SNTL",
+     "1125:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7500,
+     8462
+    ],
+    "box_km": 5.9,
+    "area_km2": 47.8
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.546041,
+       34.918801
+      ],
+      [
+       -111.481279,
+       34.918801
+      ],
+      [
+       -111.481279,
+       34.992029
+      ],
+      [
+       -111.546041,
+       34.992029
+      ],
+      [
+       -111.546041,
+       34.918801
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "bar_m",
+   "properties": {
+    "name": "Bar M",
+    "stations": [
+     "Bar M"
+    ],
+    "triplets": [
+     "1212:AZ:SNTL"
+    ],
+    "elev_ft": [
+     6397
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.63234,
+       34.838811
+      ],
+      [
+       -111.5776,
+       34.838811
+      ],
+      [
+       -111.5776,
+       34.884029
+      ],
+      [
+       -111.63234,
+       34.884029
+      ],
+      [
+       -111.63234,
+       34.838811
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "happy_jack",
+   "properties": {
+    "name": "Happy Jack",
+    "stations": [
+     "Happy Jack"
+    ],
+    "triplets": [
+     "969:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7539
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.439521,
+       34.723331
+      ],
+      [
+       -111.384859,
+       34.723331
+      ],
+      [
+       -111.384859,
+       34.768549
+      ],
+      [
+       -111.439521,
+       34.768549
+      ],
+      [
+       -111.439521,
+       34.723331
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "baker_butte",
+   "properties": {
+    "name": "Baker Butte + Baker Butte Smt",
+    "stations": [
+     "Baker Butte",
+     "Baker Butte Smt"
+    ],
+    "triplets": [
+     "308:AZ:SNTL",
+     "1140:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7363,
+     7752
+    ],
+    "box_km": 7.2,
+    "area_km2": 36.8
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.433746,
+       34.432911
+      ],
+      [
+       -111.355384,
+       34.432911
+      ],
+      [
+       -111.355384,
+       34.479149
+      ],
+      [
+       -111.433746,
+       34.479149
+      ],
+      [
+       -111.433746,
+       34.432911
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "promontory",
+   "properties": {
+    "name": "Promontory",
+    "stations": [
+     "Promontory"
+    ],
+    "triplets": [
+     "705:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7942
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -111.038088,
+       34.345871
+      ],
+      [
+       -110.983672,
+       34.345871
+      ],
+      [
+       -110.983672,
+       34.391089
+      ],
+      [
+       -111.038088,
+       34.391089
+      ],
+      [
+       -111.038088,
+       34.345871
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "heber",
+   "properties": {
+    "name": "Heber",
+    "stations": [
+     "Heber"
+    ],
+    "triplets": [
+     "519:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7654
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -110.781519,
+       34.289931
+      ],
+      [
+       -110.727141,
+       34.289931
+      ],
+      [
+       -110.727141,
+       34.335149
+      ],
+      [
+       -110.781519,
+       34.335149
+      ],
+      [
+       -110.781519,
+       34.289931
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "baldy",
+   "properties": {
+    "name": "Baldy",
+    "stations": [
+     "Baldy"
+    ],
+    "triplets": [
+     "310:AZ:SNTL"
+    ],
+    "elev_ft": [
+     9221
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.530652,
+       33.955841
+      ],
+      [
+       -109.476488,
+       33.955841
+      ],
+      [
+       -109.476488,
+       34.001059
+      ],
+      [
+       -109.530652,
+       34.001059
+      ],
+      [
+       -109.530652,
+       33.955841
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "hawley_lake",
+   "properties": {
+    "name": "Hawley Lake",
+    "stations": [
+     "Hawley Lake"
+    ],
+    "triplets": [
+     "1271:AZ:SNTL"
+    ],
+    "elev_ft": [
+     8314
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.79239,
+       33.948601
+      ],
+      [
+       -109.73823,
+       33.948601
+      ],
+      [
+       -109.73823,
+       33.993819
+      ],
+      [
+       -109.79239,
+       33.993819
+      ],
+      [
+       -109.79239,
+       33.948601
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "maverick_fork",
+   "properties": {
+    "name": "Maverick Fork",
+    "stations": [
+     "Maverick Fork"
+    ],
+    "triplets": [
+     "617:AZ:SNTL"
+    ],
+    "elev_ft": [
+     9220
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.485784,
+       33.898621
+      ],
+      [
+       -109.431656,
+       33.898621
+      ],
+      [
+       -109.431656,
+       33.943839
+      ],
+      [
+       -109.485784,
+       33.943839
+      ],
+      [
+       -109.485784,
+       33.898621
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "nutrioso",
+   "properties": {
+    "name": "Nutrioso",
+    "stations": [
+     "Nutrioso"
+    ],
+    "triplets": [
+     "1127:AZ:SNTL"
+    ],
+    "elev_ft": [
+     8571
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.181707,
+       33.875301
+      ],
+      [
+       -109.127593,
+       33.875301
+      ],
+      [
+       -109.127593,
+       33.920519
+      ],
+      [
+       -109.181707,
+       33.920519
+      ],
+      [
+       -109.181707,
+       33.875301
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "workman_creek",
+   "properties": {
+    "name": "Workman Creek",
+    "stations": [
+     "Workman Creek"
+    ],
+    "triplets": [
+     "877:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7032
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -110.945549,
+       33.789981
+      ],
+      [
+       -110.891491,
+       33.789981
+      ],
+      [
+       -110.891491,
+       33.835199
+      ],
+      [
+       -110.945549,
+       33.835199
+      ],
+      [
+       -110.945549,
+       33.789981
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "coronado_trail",
+   "properties": {
+    "name": "Coronado Trail",
+    "stations": [
+     "Coronado Trail"
+    ],
+    "triplets": [
+     "416:AZ:SNTL"
+    ],
+    "elev_ft": [
+     8418
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.180547,
+       33.781571
+      ],
+      [
+       -109.126493,
+       33.781571
+      ],
+      [
+       -109.126493,
+       33.826789
+      ],
+      [
+       -109.180547,
+       33.826789
+      ],
+      [
+       -109.180547,
+       33.781571
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "wildcat",
+   "properties": {
+    "name": "Wildcat",
+    "stations": [
+     "Wildcat"
+    ],
+    "triplets": [
+     "866:AZ:SNTL"
+    ],
+    "elev_ft": [
+     7868
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.507788,
+       33.720861
+      ],
+      [
+       -109.453772,
+       33.720861
+      ],
+      [
+       -109.453772,
+       33.766079
+      ],
+      [
+       -109.507788,
+       33.766079
+      ],
+      [
+       -109.507788,
+       33.720861
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "beaver_head",
+   "properties": {
+    "name": "Beaver Head",
+    "stations": [
+     "Beaver Head"
+    ],
+    "triplets": [
+     "902:AZ:SNTL"
+    ],
+    "elev_ft": [
+     8076
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.243841,
+       33.668541
+      ],
+      [
+       -109.189859,
+       33.668541
+      ],
+      [
+       -109.189859,
+       33.713759
+      ],
+      [
+       -109.243841,
+       33.713759
+      ],
+      [
+       -109.243841,
+       33.668541
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "hannagan_meadows",
+   "properties": {
+    "name": "Hannagan Meadows",
+    "stations": [
+     "Hannagan Meadows"
+    ],
+    "triplets": [
+     "511:AZ:SNTL"
+    ],
+    "elev_ft": [
+     9027
+    ],
+    "box_km": 5.0,
+    "area_km2": 25.0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -109.335749,
+       33.630911
+      ],
+      [
+       -109.281791,
+       33.630911
+      ],
+      [
+       -109.281791,
+       33.676129
+      ],
+      [
+       -109.335749,
+       33.676129
+      ],
+      [
+       -109.335749,
+       33.630911
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
