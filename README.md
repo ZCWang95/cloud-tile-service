@@ -16,7 +16,7 @@ Each run:
    `ps_daily.txt`. A failed run doesn't record the date, so the next run tries again.
 7. Snow cover: runs the [SnowSeg](https://github.com/ASUCenterForHydrologicInnovations/snow-seg) UNet
    on each composite (CPU, 512 x 512 patches, R/G/B reflectance), colors the mask like the SnowViz
-   "ASU Snow Product" legend (snow dark blue, no snow white, no data transparent), tiles it to
+   "ASU Snow Product" legend (snow dark blue, no snow translucent white, no data transparent), tiles it to
    `data/asu_snow/<YYYYMMDD>/` and adds the date to `data/asu_snow_dates.txt`. The basemap date is
    recorded first, so a snow cover failure fails the task (and alerts) without re-ordering imagery.
 
