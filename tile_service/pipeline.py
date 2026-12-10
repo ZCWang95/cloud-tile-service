@@ -43,7 +43,8 @@ def run(settings: Settings, storage: S3Storage, orders: OrdersClient, today: Opt
 
     order_ids = find_orders(str(aoi_path), run_date, settings.min_cover, str(work), settings.harmonize)
     logger.info("Orders placed: %s", order_ids)
-    if len(order_ids) < math.floor(feature_count * settings.min_order_fraction):
+    # max(1, ...): with one AOI feature, floor(0.5) would let a run with no orders through.
+    if len(order_ids) < max(1, math.floor(feature_count * settings.min_order_fraction)):
         logger.info("Skipping: %d orders for %d AOI features.", len(order_ids), feature_count)
         return SKIPPED_COVERAGE
 

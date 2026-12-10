@@ -137,3 +137,10 @@ def test_settings_snow_and_harmonize_env():
     assert (s.snow_weights, s.snow_prefix, s.snow_batch_size, s.harmonize) == ("/w.pt", "data/asu_snow/x", 2, "Sentinel-2")
     s = Settings.from_env({**base, "SNOW_WEIGHTS": "none", "HARMONIZE": "none"})
     assert (s.snow_weights, s.harmonize) == ("", "")
+
+
+def test_skips_single_feature_aoi_without_orders(settings, monkeypatch):
+    one = json.dumps({"type": "FeatureCollection", "features": [{}]})
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: one})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: [])
+    assert pipeline.run(settings, storage, None, today="2024-01-03") == pipeline.SKIPPED_COVERAGE
