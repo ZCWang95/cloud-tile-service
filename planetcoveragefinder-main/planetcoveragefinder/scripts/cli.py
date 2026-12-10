@@ -112,6 +112,7 @@ def create_tile_service(tiles):
 @click.option("--status/--no-status", default=False, help="Use a status bar for display.")
 @click.option("-a", "--attribute", default=None, help="Attribute to uniquely identify features.")
 @click.option("-b", "--bundle", default="analytic_sr_udm2,analytic_udm2", help="Bundles to order.")
+@click.option("-H", "--harmonize", default=None, type=click.Choice(["Sentinel-2", "PS2"]), help="Harmonize the ordered scenes to this target sensor (Planet's harmonize tool).")
 @click.option("-c", "--max-clouds", default=100, type=click.IntRange(0, 100), help="Maximum cloud-cover percentage.")
 @click.option("-C", "--confidence", default=0, type=click.IntRange(0, 100), help="Required confidence when using UDM-based cloudiness checks.")
 @click.option("-m", "--mask-types", default=[], type=click.Choice(["cloud", "shadow", "haze", "snow"]), multiple=True, show_default=True, help="UDM2.1 types to consider when evaluating cloudiness of images. If no types are specified, a cloudiness estimate based on the scene-level metadata will be used instead.")
@@ -129,7 +130,7 @@ def create_tile_service(tiles):
 @click.option("-x", "--xyz", is_flag=True, default=False, help="Create an XYZ tile service URL.")
 @click.option("-w", "--wmts", is_flag=True, default=False, help="Create a WMTS tile service URL.")
 @click.option("-v", "--verbosity", count=True, help="Verbosity (repeat for additional messages).")
-def cli(filename, date1, date2, order, status, attribute, bundle, max_clouds, confidence, mask_types, 
+def cli(filename, date1, date2, order, status, attribute, bundle, harmonize, max_clouds, confidence, mask_types, 
         email, frame, geojson_unusable, image_quality, qgis, limit, output, thread_pool, 
         reproject, satellite, min_cover, xyz, wmts, verbosity):
     if not output:
@@ -168,7 +169,7 @@ def cli(filename, date1, date2, order, status, attribute, bundle, max_clouds, co
         crs = None
     elif reproject:
         crs = "epsg:{}".format(reproject)
-    processor = Processor(dates, frame, max_clouds, confidence, min_cover, satellite, mask_bands, image_quality, order, email, crs, download, bundle)
+    processor = Processor(dates, frame, max_clouds, confidence, min_cover, satellite, mask_bands, image_quality, order, email, crs, download, bundle, harmonize)
 
     ex = futures.ThreadPoolExecutor(max_workers=thread_pool)
     wait_for = [

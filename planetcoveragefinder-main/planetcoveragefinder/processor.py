@@ -110,7 +110,7 @@ class Tile():
         return self.geom.__geo_interface__
 
 class Processor(object):
-    def __init__(self, dates, frame, max_clouds, min_confidence, min_cover, satellite, mask_bands, image_quality, order, email, crs, download, bundle):
+    def __init__(self, dates, frame, max_clouds, min_confidence, min_cover, satellite, mask_bands, image_quality, order, email, crs, download, bundle, harmonize=None):
         self.dates = dates
         self.frame = frame - 1
         self.max_clouds = max_clouds
@@ -124,6 +124,7 @@ class Processor(object):
         self.crs = crs
         self.download = download
         self.bundle = bundle
+        self.harmonize = harmonize
         self.client = api.ClientV1()
 
     def search_date(self, aoi, date, geom_filter):
@@ -300,6 +301,8 @@ class Processor(object):
         scenes = [tile.id for tile in tiles]
         tools = []
         tools.append({"clip": {"aoi": aoi.geom.convex_hull.__geo_interface__}})
+        if self.harmonize:
+            tools.append({"harmonize": {"target_sensor": self.harmonize}})
         tools.append({"composite": {}})
         if self.crs:
             tools.append({"reproject": {"kernel": "cubic", "projection": self.crs}})

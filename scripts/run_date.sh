@@ -4,9 +4,11 @@
 # Usage: scripts/run_date.sh YYYY-MM-DD [--aoi NAME] [--wait]
 #
 #   (no --aoi)   The main AOI: data/svr_quads.geojson -> data/planet_daily/<YYYYMMDD>/,
-#                processed dates in data/ps_daily.txt.
+#                processed dates in data/ps_daily.txt; snow cover in data/asu_snow/<YYYYMMDD>/,
+#                dates in data/asu_snow_dates.txt.
 #   --aoi NAME   data/aoi/NAME.geojson -> data/planet_daily/NAME/<YYYYMMDD>/,
-#                processed dates in data/planet_daily/NAME/ps_daily.txt.
+#                processed dates in data/planet_daily/NAME/ps_daily.txt; snow cover in
+#                data/asu_snow/NAME/<YYYYMMDD>/, dates in data/asu_snow/NAME/asu_snow_dates.txt.
 #                If aoi/NAME.geojson exists in this repository it is uploaded first, so adding
 #                an AOI is: put the GeoJSON in aoi/, then run. NAME: lowercase letters, digits, _ and -.
 #   --wait       Wait for the task to finish, print its log, and exit non-zero if it failed
@@ -20,7 +22,7 @@
 #   ASSIGN_PUBLIC_IP (ENABLED|DISABLED) LOG_GROUP AWS_REGION AOI_PREFIX
 set -euo pipefail
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
 
 RUN_DATE="" AOI="" WAIT=false
 while [[ $# -gt 0 ]]; do
@@ -70,18 +72,25 @@ if [[ -n "$AOI" ]]; then
   ENV_JSON+=",{\"name\":\"AOI_KEY\",\"value\":\"$AOI_KEY\"}"
   ENV_JSON+=",{\"name\":\"TILES_PREFIX\",\"value\":\"data/planet_daily/$AOI\"}"
   ENV_JSON+=",{\"name\":\"STATE_KEY\",\"value\":\"data/planet_daily/$AOI/ps_daily.txt\"}"
+  ENV_JSON+=",{\"name\":\"SNOW_PREFIX\",\"value\":\"data/asu_snow/$AOI\"}"
+  ENV_JSON+=",{\"name\":\"SNOW_DATES_KEY\",\"value\":\"data/asu_snow/$AOI/asu_snow_dates.txt\"}"
 fi
 
 TASK_ARN="$(aws ecs run-task --cluster "$ECS_CLUSTER" \
   --task-definition "$ECS_CLUSTER" --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$TASK_SUBNETS],securityGroups=[$TASK_SECURITY_GROUP],assignPublicIp=$ASSIGN_PUBLIC_IP}" \
   --overrides "{\"containerOverrides\":[{\"name\":\"tile-service\",\"environment\":[$ENV_JSON]}]}" \
-  --query 'tasks[0].taskArn' --output text)"
+  --query 'tasks[0].taskArn || failures[0].reason' --output text)"
+if [[ "$TASK_ARN" != arn:* ]]; then
+  echo "ECS did not start the task: $TASK_ARN" >&2
+  exit 1
+fi
 TASK_ID="${TASK_ARN##*/}"
 STREAM="run/tile-service/$TASK_ID"
 
 echo "Started task $TASK_ID for $RUN_DATE, AOI: ${AOI:-main (svr_quads)}"
 echo "Tiles: s3://$TILE_BUCKET/data/planet_daily/${AOI:+$AOI/}${RUN_DATE//-/}/"
+echo "Snow cover: s3://$TILE_BUCKET/data/asu_snow/${AOI:+$AOI/}${RUN_DATE//-/}/"
 
 if ! $WAIT; then
   echo "Following its log (Ctrl-C stops following; the task keeps running)..."

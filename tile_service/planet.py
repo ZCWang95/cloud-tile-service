@@ -25,9 +25,11 @@ def parse_order_ids(pcf_output: str) -> List[str]:
     return list(dict.fromkeys(re.findall(r"Order ID ([\w-]+)", pcf_output)))
 
 
-def find_orders(aoi_path: str, date: str, min_cover: int, work_dir: str) -> List[str]:
+def find_orders(aoi_path: str, date: str, min_cover: int, work_dir: str, harmonize: str = "") -> List[str]:
     """Run planetcoveragefinder for one date and place orders for the AOIs it can cover."""
     command = ["pcf", aoi_path, date, "-t", str(min_cover), "--order"]
+    if harmonize:
+        command += ["--harmonize", harmonize]
     logger.info("Running %s", " ".join(command))
     result = subprocess.run(command, cwd=work_dir, capture_output=True, text=True)
     logger.info("pcf output:\n%s", result.stdout)

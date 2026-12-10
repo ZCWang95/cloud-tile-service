@@ -33,6 +33,18 @@ variable "tiles_prefix" {
   default     = "data/planet_daily"
 }
 
+variable "snow_prefix" {
+  description = "S3 prefix SnowSeg snow cover tiles are written under (<prefix>/<YYYYMMDD>/, named AOIs in <prefix>/<name>/<YYYYMMDD>/). Must sit under public_data_prefix to be served."
+  type        = string
+  default     = "data/asu_snow"
+}
+
+variable "snow_dates_key" {
+  description = "S3 key of the main AOI's snow cover dates (YYYY-MM-DD per line), read by SnowViz."
+  type        = string
+  default     = "data/asu_snow_dates.txt"
+}
+
 variable "public_data_prefix" {
   description = "S3 prefix readable through CloudFront for the web app (date lists, tiles, other map layers)."
   type        = string

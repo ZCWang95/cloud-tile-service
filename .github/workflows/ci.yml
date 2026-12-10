@@ -14,6 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt ./planetcoveragefinder-main
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
       - run: pytest -q
       - run: pcf --help > /dev/null
 
