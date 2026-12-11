@@ -56,6 +56,10 @@ AOI_PREFIX="${AOI_PREFIX:-$(tf aoi_prefix 2>/dev/null || echo data/aoi)}"
 export AWS_REGION
 
 ENV_JSON="{\"name\":\"RUN_DATE\",\"value\":\"$RUN_DATE\"}"
+# Optional: only these PlanetScope generations, e.g. SATELLITES=PS2.SD,PSB.SD (see README).
+if [[ -n "${SATELLITES:-}" ]]; then
+  ENV_JSON+=",{\"name\":\"SATELLITES\",\"value\":\"$SATELLITES\"}"
+fi
 if [[ -n "$AOI" ]]; then
   AOI_KEY="$AOI_PREFIX/$AOI.geojson"
   if [[ -f "aoi/$AOI.geojson" ]]; then

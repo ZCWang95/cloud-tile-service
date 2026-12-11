@@ -33,6 +33,7 @@ def find_orders(
     harmonize: str = "",
     max_clouds: int = 100,
     cloud_mask_types: Sequence[str] = (),
+    satellites: Sequence[str] = (),
 ) -> List[str]:
     """Run planetcoveragefinder for one date and place orders for the AOIs it can cover.
 
@@ -46,6 +47,8 @@ def find_orders(
         command += ["-c", str(max_clouds)]
         for mask_type in cloud_mask_types:
             command += ["-m", mask_type]
+    for satellite in satellites:
+        command += ["-s", satellite]
     logger.info("Running %s", " ".join(command))
     result = subprocess.run(command, cwd=work_dir, capture_output=True, text=True)
     logger.info("pcf output:\n%s", result.stdout)

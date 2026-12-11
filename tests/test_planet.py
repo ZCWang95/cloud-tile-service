@@ -111,3 +111,14 @@ def test_find_orders_adds_cloud_screening(tmp_path, monkeypatch):
     assert commands[0][-8:] == ["--harmonize", "Sentinel-2", "-c", "20", "-m", "cloud", "-m", "shadow"]
     planet.find_orders("a.geojson", "2026-12-04", 75, str(tmp_path), "", 100, ("cloud",))
     assert commands[1] == ["pcf", "a.geojson", "2026-12-04", "-t", "75", "--order"]
+
+
+def test_find_orders_restricts_satellites(tmp_path, monkeypatch):
+    commands = []
+
+    class Result:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(planet.subprocess, "run", lambda command, **k: commands.append(command) or Result())
+    planet.find_orders("a.geojson", "2020-04-01", 75, str(tmp_path), "", 100, (), ("PS2.SD", "PSB.SD"))
+    assert commands[0][-4:] == ["-s", "PS2.SD", "-s", "PSB.SD"]
