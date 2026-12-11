@@ -23,14 +23,22 @@ def processed_dates(state: str) -> set:
     return {line.strip() for line in state.splitlines() if line.strip()}
 
 
+def append_date(text: str, run_date: str) -> str:
+    # rstrip: a list saved with a trailing newline must not gain a blank line.
+    return f"{text.rstrip()}\n{run_date}" if text.strip() else run_date
+
+
 def run(settings: Settings, storage: S3Storage, orders: OrdersClient, today: Optional[str] = None) -> str:
     run_date = settings.run_date or today or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     logger.info("Starting tile run for %s", run_date)
 
     state = storage.read_text(settings.state_key) or ""
-    if run_date in processed_dates(state):
+    already_done = run_date in processed_dates(state)
+    if already_done and not settings.force:
         logger.info("The date %s exists already.", run_date)
         return SKIPPED_EXISTS
+    if already_done:
+        logger.info("The date %s exists already; FORCE is set, so running it again.", run_date)
 
     aoi = storage.read_text(settings.aoi_key)
     if aoi is None:
@@ -68,7 +76,8 @@ def run(settings: Settings, storage: S3Storage, orders: OrdersClient, today: Opt
 
     storage.upload_dir(str(out_dir), f"{settings.tiles_prefix}/{date_folder}", workers=settings.upload_workers)
     # Only record the date once every tile is uploaded, so a failed run is retried next time.
-    storage.write_text(settings.state_key, f"{state}\n{run_date}" if state else run_date)
+    if not already_done:
+        storage.write_text(settings.state_key, append_date(state, run_date))
 
     if settings.snow_weights:
         # The basemap date is already recorded, so a failure here (which still fails the task and
@@ -99,7 +108,7 @@ def add_snow_cover(settings: Settings, storage, composites, run_date: str, work:
     # SnowViz lists dates as YYYY-MM-DD and loads <snow_prefix>/<YYYYMMDD>/.
     dates = storage.read_text(settings.snow_dates_key) or ""
     if run_date not in processed_dates(dates):
-        storage.write_text(settings.snow_dates_key, f"{dates.rstrip()}\n{run_date}" if dates.strip() else run_date)
+        storage.write_text(settings.snow_dates_key, append_date(dates, run_date))
 
 
 def main() -> int:

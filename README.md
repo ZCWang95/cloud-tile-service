@@ -87,6 +87,7 @@ Set on the ECS task by Terraform; override or add values with `extra_environment
 | `UPLOAD_WORKERS` | `32` | Parallel S3 uploads |
 | `MAX_CLOUDS` | `20` | Skip a date for an AOI above this UDM2 cloud percentage (`100`: no screening) |
 | `CLOUD_MASK_TYPES` | `cloud,shadow` | UDM2 classes counted as cloud for `MAX_CLOUDS` (`pcf -m`) |
+| `FORCE` | unset | `1` re-runs a date already in the processed-dates list (`run_date.sh --force`) |
 | `HARMONIZE` | `Sentinel-2` | Planet harmonize target for orders; `none` for none |
 | `SATELLITES` | (all) | Comma-separated PlanetScope generations to order (`pcf -s`), e.g. `PS2.SD,PSB.SD` to skip Dove Classic (PS2), which saturates over bright snow. `scripts/run_date.sh` passes it through when set |
 | `SNOW_WEIGHTS` | set in the image | SnowSeg UNet state dict; `none` skips snow cover |
@@ -121,7 +122,9 @@ scripts/run_date.sh 2026-12-05
 ```
 
 Runs are started by hand: `scripts/run_date.sh YYYY-MM-DD` processes one date and follows the logs.
-Nothing is backfilled, and a date already in `ps_daily.txt` is skipped. To run every day
+Nothing is backfilled, and a date already in `ps_daily.txt` is skipped; add `--force` to run it
+again (it orders the imagery again, overwrites that date's basemap and snow cover tiles, and keeps
+the date listed once). To run every day
 automatically instead, set `schedule_enabled = true` in `terraform.tfvars` and apply.
 
 ### Running a date for any AOI

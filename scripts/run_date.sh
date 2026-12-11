@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start one pipeline run on ECS (Fargate) for a date, optionally for a named AOI.
 #
-# Usage: scripts/run_date.sh YYYY-MM-DD [--aoi NAME] [--wait]
+# Usage: scripts/run_date.sh YYYY-MM-DD [--aoi NAME] [--wait] [--force]
 #
 #   (no --aoi)   The main AOI: data/svr_quads.geojson -> data/planet_daily/<YYYYMMDD>/,
 #                processed dates in data/ps_daily.txt; snow cover in data/asu_snow/<YYYYMMDD>/,
@@ -14,22 +14,26 @@
 #   --wait       Wait for the task to finish, print its log, and exit non-zero if it failed
 #                (used by .github/workflows/run_tiles.yml). Without it, follow the log live;
 #                Ctrl-C stops following but the task keeps running in AWS.
+#   --force      Run the date even if it is already in the processed-dates list: orders the imagery
+#                again and overwrites that date's basemap and snow cover tiles in place.
 #
-# Dates already in the AOI's processed-dates list are skipped, so re-running a date is safe.
+# Without --force, dates already in the AOI's processed-dates list are skipped, so re-running a
+# date is safe.
 # Settings come from `terraform output` in infra/, or from these environment variables when set
 # (as in GitHub Actions, where there is no Terraform state):
 #   TILE_BUCKET ECS_CLUSTER TASK_SUBNETS (comma-separated) TASK_SECURITY_GROUP
 #   ASSIGN_PUBLIC_IP (ENABLED|DISABLED) LOG_GROUP AWS_REGION AOI_PREFIX
 set -euo pipefail
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
 
-RUN_DATE="" AOI="" WAIT=false
+RUN_DATE="" AOI="" WAIT=false FORCE=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --aoi) [[ $# -ge 2 ]] || usage; AOI="$2"; shift 2 ;;
     --aoi=*) AOI="${1#--aoi=}"; shift ;;
     --wait) WAIT=true; shift ;;
+    --force) FORCE=true; shift ;;
     -h|--help) usage ;;
     *) [[ -z "$RUN_DATE" ]] && RUN_DATE="$1" || usage; shift ;;
   esac
@@ -56,6 +60,9 @@ AOI_PREFIX="${AOI_PREFIX:-$(tf aoi_prefix 2>/dev/null || echo data/aoi)}"
 export AWS_REGION
 
 ENV_JSON="{\"name\":\"RUN_DATE\",\"value\":\"$RUN_DATE\"}"
+if $FORCE; then
+  ENV_JSON+=",{\"name\":\"FORCE\",\"value\":\"1\"}"
+fi
 # Optional: only these PlanetScope generations, e.g. SATELLITES=PS2.SD,PSB.SD (see README).
 if [[ -n "${SATELLITES:-}" ]]; then
   ENV_JSON+=",{\"name\":\"SATELLITES\",\"value\":\"$SATELLITES\"}"
@@ -92,7 +99,7 @@ fi
 TASK_ID="${TASK_ARN##*/}"
 STREAM="run/tile-service/$TASK_ID"
 
-echo "Started task $TASK_ID for $RUN_DATE, AOI: ${AOI:-main (svr_quads)}"
+echo "Started task $TASK_ID for $RUN_DATE, AOI: ${AOI:-main (svr_quads)}$($FORCE && echo ' (--force)')"
 echo "Tiles: s3://$TILE_BUCKET/data/planet_daily/${AOI:+$AOI/}${RUN_DATE//-/}/"
 echo "Snow cover: s3://$TILE_BUCKET/data/asu_snow/${AOI:+$AOI/}${RUN_DATE//-/}/"
 

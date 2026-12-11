@@ -147,3 +147,36 @@ def test_skips_single_feature_aoi_without_orders(settings, monkeypatch):
     storage = FakeStorage({settings.state_key: "", settings.aoi_key: one})
     monkeypatch.setattr(pipeline, "find_orders", lambda *a: [])
     assert pipeline.run(settings, storage, None, today="2024-01-03") == pipeline.SKIPPED_COVERAGE
+
+
+def _fake_tiles(tifs, out_dir, scratch, **kwargs):
+    Path(out_dir, "8").mkdir(parents=True)
+    Path(out_dir, "8", "1.png").write_bytes(b"x")
+
+
+def test_force_reruns_processed_date_without_listing_it_twice(settings, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=settings.work_dir, force=True)
+    storage = FakeStorage({settings.state_key: "2024-01-01\n2024-01-05\n", settings.aoi_key: AOI})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", _fake_tiles)
+
+    assert pipeline.run(settings, storage, None, today="2024-01-05") == pipeline.SUCCESS
+    assert storage.uploads == ["data/planet_daily/20240105"]
+    assert storage.objects[settings.state_key] == "2024-01-01\n2024-01-05\n"
+
+
+def test_date_list_with_trailing_newline_gets_no_blank_line(settings, monkeypatch):
+    storage = FakeStorage({settings.state_key: "2024-01-01\n", settings.aoi_key: AOI})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", _fake_tiles)
+
+    pipeline.run(settings, storage, None, today="2024-01-05")
+    assert storage.objects[settings.state_key] == "2024-01-01\n2024-01-05"
+
+
+@pytest.mark.parametrize("value,expected", [("1", True), ("true", True), ("", False), ("0", False)])
+def test_settings_force_env(value, expected):
+    env = {"TILE_BUCKET": "b", "PL_API_KEY": "k", "FORCE": value}
+    assert Settings.from_env(env).force is expected
