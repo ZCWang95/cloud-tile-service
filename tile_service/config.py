@@ -42,6 +42,9 @@ class Settings:
     snow_prefix: str = "data/asu_snow"
     snow_dates_key: str = "data/asu_snow_dates.txt"
     snow_batch_size: int = 4
+    # Re-run a date even if it is already in the processed-dates list (FORCE=1). Its tiles are
+    # overwritten in place and the date is not listed twice.
+    force: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -82,6 +85,8 @@ class Settings:
                     overrides[field] = int(env[name])
                 except ValueError:
                     raise ConfigError(f"{name} must be an integer, got {env[name]!r}")
+        if env.get("FORCE", "").strip().lower() in ("1", "true", "yes"):
+            overrides["force"] = True
         if env.get("MIN_ORDER_FRACTION"):
             overrides["min_order_fraction"] = float(env["MIN_ORDER_FRACTION"])
         if "CLOUD_MASK_TYPES" in env:
