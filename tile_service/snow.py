@@ -5,15 +5,17 @@ takes raw reflectance in R, G, B order as 512 x 512 patches and returns two clas
 Each composite is predicted patch by patch into a mask GeoTIFF, the masks are colored like the
 SnowViz "ASU Snow Product" legend (snow dark blue, no snow translucent white, no data transparent) and tiled.
 """
+import contextlib
 import logging
 import shlex
 from pathlib import Path
-from typing import Iterator, List, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 import rasterio
 from rasterio.windows import Window
 
+from tile_service.planet import udm2_path
 from tile_service.tiles import run
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,9 @@ RGB_BANDS = (3, 2, 1)
 SNOW_RGBA = (5, 23, 93, 255)
 # No snow is a light white veil so the imagery shows through; snow stays opaque.
 NO_SNOW_RGBA = (255, 255, 255, 90)
+# UDM2 bands (1-based) whose flagged pixels become no data: shadow, heavy haze, cloud. The model
+# only sees R, G, B and would call cloud snow. UDM2's own snow band (2) is left alone.
+UDM2_CLOUD_BANDS = (3, 5, 6)
 
 
 def load_model(weights_path: str, threads: int = 0):
@@ -57,9 +62,29 @@ def predict_patches(model, patches: np.ndarray) -> np.ndarray:
     return logits.argmax(1).numpy().astype(np.uint8)
 
 
-def predict_raster(model, src_path: Path, dst_path: Path, batch_size: int = 4) -> Tuple[int, int]:
-    """Write a uint8 mask (0 no snow, 1 snow, 255 no data) for one composite. Returns (snow, valid) pixel counts."""
-    with rasterio.open(src_path) as src:
+def open_udm2(path: Optional[Path], src) -> Optional[rasterio.DatasetReader]:
+    """The composite's UDM2 if it exists and is on the same grid, else None (logged)."""
+    if path is None or not Path(path).exists():
+        logger.warning("%s: no UDM2, clouds are not masked", Path(src.name).name)
+        return None
+    udm = rasterio.open(path)
+    if (udm.width, udm.height, udm.transform) != (src.width, src.height, src.transform) or udm.count < max(UDM2_CLOUD_BANDS):
+        logger.warning("%s: UDM2 is not on the composite's grid, clouds are not masked", Path(src.name).name)
+        udm.close()
+        return None
+    return udm
+
+
+def predict_raster(model, src_path: Path, dst_path: Path, batch_size: int = 4,
+                   udm2: Optional[Path] = None) -> Tuple[int, int]:
+    """Write a uint8 mask (0 no snow, 1 snow, 255 no data) for one composite. Returns (snow, valid) pixel counts.
+
+    Pixels the UDM2 flags as cloud, heavy haze or shadow are no data."""
+    with rasterio.open(src_path) as src, contextlib.ExitStack() as stack:
+        udm = open_udm2(udm2, src)
+        if udm is not None:
+            stack.callback(udm.close)
+        clouded = 0
         profile = src.profile.copy()
         profile.update(driver="GTiff", count=1, dtype="uint8", nodata=NODATA, compress="deflate",
                        tiled=True, blockxsize=256, blockysize=256, photometric="minisblack")
@@ -77,12 +102,17 @@ def predict_raster(model, src_path: Path, dst_path: Path, batch_size: int = 4) -
                 for i, window in enumerate(batch):
                     image = patches[i, :, :window.height, :window.width]
                     mask = classes[i, :window.height, :window.width].copy()
-                    mask[(image <= 0).any(axis=0)] = NODATA
+                    empty = (image <= 0).any(axis=0)
+                    mask[empty] = NODATA
+                    if udm is not None:
+                        cloud = (udm.read(UDM2_CLOUD_BANDS, window=window) == 1).any(axis=0) & ~empty
+                        clouded += int(np.count_nonzero(cloud))
+                        mask[cloud] = NODATA
                     snow += int(np.count_nonzero(mask == SNOW))
                     valid += int(np.count_nonzero(mask != NODATA))
                     dst.write(mask, 1, window=window)
-    logger.info("%s: %d windows, snow on %.1f%% of %d valid pixels", src_path.name, len(windows),
-                100.0 * snow / valid if valid else 0.0, valid)
+    logger.info("%s: %d windows, snow on %.1f%% of %d valid pixels, %d cloud/haze/shadow pixels masked",
+                src_path.name, len(windows), 100.0 * snow / valid if valid else 0.0, valid, clouded)
     return snow, valid
 
 
@@ -116,7 +146,7 @@ def build_snow_tiles(
     snow_total = valid_total = 0
     for tif in composites:
         mask = scratch / f"{tif.stem}_snowmask.tif"
-        snow, valid = predict_raster(model, tif, mask, batch_size=batch_size)
+        snow, valid = predict_raster(model, tif, mask, batch_size=batch_size, udm2=udm2_path(tif))
         if not valid:
             logger.warning("Skipping %s: no valid pixels", tif.name)
             continue

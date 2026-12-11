@@ -10,7 +10,7 @@ from tile_service import snow
 
 
 def write_composite(path, image):
-    with rasterio.open(path, "w", driver="GTiff", width=image.shape[2], height=image.shape[1], count=4,
+    with rasterio.open(path, "w", driver="GTiff", width=image.shape[2], height=image.shape[1], count=image.shape[0],
                        dtype=image.dtype, crs="EPSG:32612", transform=from_origin(500000, 3750000, 3, 3),
                        nodata=0) as dst:
         dst.write(image)
@@ -69,7 +69,7 @@ def test_colorize_uses_legend_colors(tmp_path):
 def test_build_snow_tiles_runs_gdal2tiles_nearest(tmp_path, monkeypatch):
     commands = []
     monkeypatch.setattr(snow, "run", commands.append)
-    monkeypatch.setattr(snow, "predict_raster", lambda model, src, dst, batch_size: (Path(dst).write_bytes(b"") or (2, 5)))
+    monkeypatch.setattr(snow, "predict_raster", lambda model, src, dst, batch_size, udm2: (Path(dst).write_bytes(b"") or (2, 5)))
     monkeypatch.setattr(snow, "colorize", lambda src, dst: Path(dst).write_bytes(b""))
     totals = snow.build_snow_tiles("m", [Path("a.tif"), Path("b.tif")], str(tmp_path / "out"), str(tmp_path / "s"),
                                    zoom="8-15", processes=4, gdal2tiles_cmd="python -m g2t")
@@ -87,3 +87,30 @@ def test_unet_loads_released_weights():
     model = snow.load_model(str(weights))
     out = snow.predict_patches(model, np.zeros((1, 3, snow.PATCH, snow.PATCH), dtype=np.float32))
     assert out.shape == (1, snow.PATCH, snow.PATCH)
+
+
+def test_predict_raster_masks_udm2_cloud_and_shadow(tmp_path):
+    pytest.importorskip("torch")
+    image = np.full((4, 600, 700), 8000, dtype=np.uint16)   # all bright -> all snow
+    src, udm2, dst = tmp_path / "c.tif", tmp_path / "c_udm2.tif", tmp_path / "m.tif"
+    write_composite(src, image)
+    flags = np.zeros((8, 600, 700), dtype=np.uint8)
+    flags[5, :100, :] = 1        # band 6 cloud on the top rows
+    flags[2, :, :50] = 1         # band 3 shadow on the left columns
+    flags[1, 300:, :] = 1        # band 2 snow is not masked
+    write_composite(udm2, flags)
+
+    snow_px, valid = snow.predict_raster(BrightIsSnow(), src, dst, udm2=udm2)
+
+    with rasterio.open(dst) as f:
+        mask = f.read(1)
+    assert (mask[:100] == snow.NODATA).all() and (mask[:, :50] == snow.NODATA).all()
+    assert (mask[100:, 50:] == snow.SNOW).all()
+    assert snow_px == valid == 500 * 650
+
+
+def test_predict_raster_without_udm2_masks_nothing(tmp_path):
+    pytest.importorskip("torch")
+    src, dst = tmp_path / "c.tif", tmp_path / "m.tif"
+    write_composite(src, np.full((4, 100, 100), 8000, dtype=np.uint16))
+    assert snow.predict_raster(BrightIsSnow(), src, dst, udm2=tmp_path / "missing.tif") == (10000, 10000)
