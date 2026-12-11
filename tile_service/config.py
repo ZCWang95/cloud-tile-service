@@ -32,7 +32,7 @@ class Settings:
     # surface reflectance, so keep this when snow cover is on.
     harmonize: str = "Sentinel-2"
     # Skip a date for an AOI when UDM2 cloud_mask_types cover more than this percent of it (100: off).
-    max_clouds: int = 20
+    max_clouds: int = 50
     cloud_mask_types: Tuple[str, ...] = ("cloud", "shadow")
     # Restrict orders to these PlanetScope generations (pcf -s), e.g. ("PS2.SD", "PSB.SD") to skip
     # Dove Classic (PS2), which saturates over bright snow. Empty: every generation.
@@ -45,6 +45,18 @@ class Settings:
     # Re-run a date even if it is already in the processed-dates list (FORCE=1). Its tiles are
     # overwritten in place and the date is not listed twice.
     force: bool = False
+    # Split runs (set by Terraform on the small order task): once its orders are ready, the order task
+    # starts this task definition (the 4 vCPU processing task) instead of processing itself, so no
+    # big task sits idle while Planet prepares the orders. Empty: one task does everything.
+    process_task_definition: str = ""
+    ecs_cluster: str = ""
+    task_subnets: Tuple[str, ...] = ()
+    task_security_groups: Tuple[str, ...] = ()
+    assign_public_ip: str = "DISABLED"
+    # How long the order task keeps retrying to start the processing task (e.g. vCPU quota full).
+    process_start_timeout_seconds: int = 4 * 60 * 60
+    # Set on the processing task: the finished orders to process (skips pcf).
+    order_ids: Tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -66,6 +78,9 @@ class Settings:
             "SNOW_WEIGHTS": "snow_weights",
             "SNOW_PREFIX": "snow_prefix",
             "SNOW_DATES_KEY": "snow_dates_key",
+            "PROCESS_TASK_DEFINITION": "process_task_definition",
+            "ECS_CLUSTER": "ecs_cluster",
+            "ASSIGN_PUBLIC_IP": "assign_public_ip",
         }
         int_vars = {
             "MIN_COVER": "min_cover",
@@ -75,6 +90,7 @@ class Settings:
             "UPLOAD_WORKERS": "upload_workers",
             "SNOW_BATCH_SIZE": "snow_batch_size",
             "MAX_CLOUDS": "max_clouds",
+            "PROCESS_START_TIMEOUT_SECONDS": "process_start_timeout_seconds",
         }
         for name, field in string_vars.items():
             if env.get(name):
@@ -91,6 +107,10 @@ class Settings:
             overrides["min_order_fraction"] = float(env["MIN_ORDER_FRACTION"])
         if "CLOUD_MASK_TYPES" in env:
             overrides["cloud_mask_types"] = tuple(t.strip() for t in env["CLOUD_MASK_TYPES"].split(",") if t.strip())
+        for name, field in (("ORDER_IDS", "order_ids"), ("TASK_SUBNETS", "task_subnets"),
+                            ("TASK_SECURITY_GROUPS", "task_security_groups")):
+            if env.get(name):
+                overrides[field] = tuple(t.strip() for t in env[name].split(",") if t.strip())
         if "SATELLITES" in env:
             overrides["satellites"] = tuple(t.strip() for t in env["SATELLITES"].split(",") if t.strip())
         if "HARMONIZE" in env:

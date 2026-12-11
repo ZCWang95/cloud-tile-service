@@ -87,14 +87,26 @@ variable "image_tag" {
   default     = "latest"
 }
 
+variable "order_task_cpu" {
+  description = "CPU units of the order task, which places the Planet orders and waits for them (512 = 0.5 vCPU)."
+  type        = number
+  default     = 512
+}
+
+variable "order_task_memory" {
+  description = "Memory (MiB) of the order task."
+  type        = number
+  default     = 2048
+}
+
 variable "task_cpu" {
-  description = "Fargate task CPU units (1024 = 1 vCPU)."
+  description = "CPU units of the processing task (1024 = 1 vCPU)."
   type        = number
   default     = 4096
 }
 
 variable "task_memory" {
-  description = "Fargate task memory in MiB."
+  description = "Memory (MiB) of the processing task."
   type        = number
   default     = 16384
 }

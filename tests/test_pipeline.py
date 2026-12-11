@@ -180,3 +180,56 @@ def test_date_list_with_trailing_newline_gets_no_blank_line(settings, monkeypatc
 def test_settings_force_env(value, expected):
     env = {"TILE_BUCKET": "b", "PL_API_KEY": "k", "FORCE": value}
     assert Settings.from_env(env).force is expected
+
+
+class FakeOrders:
+    def __init__(self):
+        self.waited = []
+
+    def wait(self, order_id):
+        self.waited.append(order_id)
+        return {}
+
+
+def test_order_task_waits_then_hands_off(settings, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=settings.work_dir, process_task_definition="p")
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: AOI})
+    orders, started = FakeOrders(), []
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: ["a", "b"])
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: pytest.fail("order task must not download"))
+    monkeypatch.setattr(pipeline.handoff, "start_processing", lambda s, d, ids: started.append((d, ids)))
+
+    assert pipeline.run(settings, storage, orders, today="2024-01-05") == pipeline.HANDED_OFF
+    assert orders.waited == ["a", "b"]
+    assert started == [("2024-01-05", ["a", "b"])]
+    assert storage.objects[settings.state_key] == "" and storage.uploads == []
+
+
+def test_order_task_skips_without_handoff(settings, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=settings.work_dir, process_task_definition="p")
+    storage = FakeStorage({settings.state_key: "", settings.aoi_key: AOI})
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: [])
+    monkeypatch.setattr(pipeline.handoff, "start_processing", lambda *a: pytest.fail("no handoff"))
+    assert pipeline.run(settings, storage, FakeOrders(), today="2024-01-05") == pipeline.SKIPPED_COVERAGE
+
+
+def test_processing_task_uses_given_orders(settings, monkeypatch):
+    settings = Settings(bucket="b", planet_api_key="k", work_dir=settings.work_dir, order_ids=("a", "b"))
+    storage = FakeStorage({settings.state_key: "2024-01-01"})  # no AOI needed
+    got = {}
+    monkeypatch.setattr(pipeline, "find_orders", lambda *a: pytest.fail("must not order again"))
+    monkeypatch.setattr(pipeline, "fetch_composites", lambda o, ids, *a: got.setdefault("ids", ids) and [Path("a.tif")])
+    monkeypatch.setattr(pipeline, "build_tiles", _fake_tiles)
+
+    assert pipeline.run(settings, storage, None, today="2024-01-05") == pipeline.SUCCESS
+    assert got["ids"] == ["a", "b"]
+    assert storage.objects[settings.state_key] == "2024-01-01\n2024-01-05"
+
+
+def test_settings_split_env():
+    env = {"TILE_BUCKET": "b", "PL_API_KEY": "k", "PROCESS_TASK_DEFINITION": "p", "ECS_CLUSTER": "c",
+           "TASK_SUBNETS": "s1, s2", "TASK_SECURITY_GROUPS": "sg", "ASSIGN_PUBLIC_IP": "ENABLED",
+           "ORDER_IDS": "o1,o2"}
+    s = Settings.from_env(env)
+    assert (s.process_task_definition, s.ecs_cluster, s.assign_public_ip) == ("p", "c", "ENABLED")
+    assert s.task_subnets == ("s1", "s2") and s.task_security_groups == ("sg",) and s.order_ids == ("o1", "o2")

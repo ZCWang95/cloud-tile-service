@@ -63,10 +63,13 @@ ENV_JSON="{\"name\":\"RUN_DATE\",\"value\":\"$RUN_DATE\"}"
 if $FORCE; then
   ENV_JSON+=",{\"name\":\"FORCE\",\"value\":\"1\"}"
 fi
-# Optional: only these PlanetScope generations, e.g. SATELLITES=PS2.SD,PSB.SD (see README).
-if [[ -n "${SATELLITES:-}" ]]; then
-  ENV_JSON+=",{\"name\":\"SATELLITES\",\"value\":\"$SATELLITES\"}"
-fi
+# Optional per-run overrides: SATELLITES=PS2.SD,PSB.SD (only these PlanetScope generations),
+# MAX_CLOUDS=N (UDM2 cloud screen for this run). See README.
+for var in SATELLITES MAX_CLOUDS; do
+  if [[ -n "${!var:-}" ]]; then
+    ENV_JSON+=",{\"name\":\"$var\",\"value\":\"${!var}\"}"
+  fi
+done
 if [[ -n "$AOI" ]]; then
   AOI_KEY="$AOI_PREFIX/$AOI.geojson"
   if [[ -f "aoi/$AOI.geojson" ]]; then
@@ -104,22 +107,36 @@ echo "Tiles: s3://$TILE_BUCKET/data/planet_daily/${AOI:+$AOI/}${RUN_DATE//-/}/"
 echo "Snow cover: s3://$TILE_BUCKET/data/asu_snow/${AOI:+$AOI/}${RUN_DATE//-/}/"
 
 if ! $WAIT; then
-  echo "Following its log (Ctrl-C stops following; the task keeps running)..."
+  echo "Following its log (Ctrl-C stops following; the task keeps running)."
+  echo "Once the orders are ready it starts a processing task and logs its id ('Started processing task')."
   exec aws logs tail "$LOG_GROUP" --log-stream-names "$STREAM" --since 5m --follow
 fi
 
-# --wait: poll until the task stops (Planet orders can take hours), then report.
-while true; do
-  STATUS="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].lastStatus' --output text)"
-  [[ "$STATUS" == "STOPPED" ]] && break
-  echo "$(date -u +%H:%M:%S) task is $STATUS"
-  sleep 30
-done
-EXIT_CODE="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)"
-REASON="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].stoppedReason' --output text)"
+# --wait: poll a task until it stops (Planet orders can take hours), print its log, and leave its
+# exit code in EXIT_CODE.
+wait_task() {
+  local arn="$1" stream="run/tile-service/${1##*/}" status reason
+  while true; do
+    status="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$arn" --query 'tasks[0].lastStatus' --output text)"
+    [[ "$status" == "STOPPED" ]] && break
+    echo "$(date -u +%H:%M:%S) task ${arn##*/} is $status"
+    sleep 30
+  done
+  EXIT_CODE="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$arn" --query 'tasks[0].containers[0].exitCode' --output text)"
+  reason="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$arn" --query 'tasks[0].stoppedReason' --output text)"
+  echo "----- task log ${arn##*/} -----"
+  TASK_LOG="$(aws logs tail "$LOG_GROUP" --log-stream-names "$stream" --since 12h --format short || true)"
+  echo "$TASK_LOG"
+  echo "--------------------"
+  echo "Task stopped: $reason (exit code $EXIT_CODE)"
+}
 
-echo "----- task log -----"
-aws logs tail "$LOG_GROUP" --log-stream-names "$STREAM" --since 6h --format short || true
-echo "--------------------"
-echo "Task stopped: $REASON (exit code $EXIT_CODE)"
+wait_task "$TASK_ARN"
+[[ "$EXIT_CODE" == "0" ]] || exit 1
+# The order task hands the run to a processing task once the orders are ready.
+PROCESS_ID="$({ grep -o 'Started processing task [0-9a-f]*' <<<"$TASK_LOG" || true; } | awk '{print $4}' | tail -1)"
+if [[ -n "$PROCESS_ID" ]]; then
+  echo "Processing task: $PROCESS_ID"
+  wait_task "${TASK_ARN%/*}/$PROCESS_ID"
+fi
 [[ "$EXIT_CODE" == "0" ]]

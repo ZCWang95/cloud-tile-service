@@ -21,10 +21,14 @@ Each run:
    recorded first, so a snow cover failure fails the task (and alerts) without re-ordering imagery.
 
 Clouds are filtered twice. When ordering, `pcf` downloads each candidate scene's UDM2 and skips the
-date for an AOI if cloud and cloud shadow cover more than `MAX_CLOUDS` percent of it (default 20). In
+date for an AOI if cloud and cloud shadow cover more than `MAX_CLOUDS` percent of it (default 50). In
 the snow cover step, pixels the order's composite UDM2 flags as cloud, heavy haze or shadow become no
 data, because the model only sees R, G, B and would call cloud snow. (Bright snow is sometimes
-flagged as cloud by UDM2; the masked pixel count is logged per composite.)
+flagged as cloud by UDM2; the masked pixel count is logged per composite.) The default was 20 until
+the per-pixel mask was in place; at 50 a partly cloudy day still gives snow cover for its clear
+part. Back-test on black_river_maverick: on 64–65% cloud days the mask removed the cloud bank but
+left some cloud edges and a blocky UDM2 patch classified as snow, so higher values trade more days
+for more cloud leakage.
 
 Orders use Planet's harmonize tool (`HARMONIZE`, default `Sentinel-2`), because SnowSeg was trained on
 Sentinel-2 harmonized PlanetScope surface reflectance. The UNet weights (release v1.0 of
@@ -33,16 +37,24 @@ snow-seg, MIT) are baked into the image, pinned by checksum.
 ## AWS architecture
 
 ```
-scripts/run_date.sh YYYY-MM-DD ──► ECS Fargate task (this image, from ECR)
-(optional daily schedule)
-                                     │  PL_API_KEY from Secrets Manager
-                                     │  logs to CloudWatch /ecs/cloud-tile-service
+scripts/run_date.sh YYYY-MM-DD ──► order task (0.5 vCPU): pcf screens clouds, places the orders, waits
+(optional daily schedule)            │  orders ready ──► ecs:RunTask
+                                     ▼
+                                   processing task (4 vCPU): download, basemap tiles, snow cover tiles
+                                     │  (both: this image from ECR, PL_API_KEY from Secrets Manager
+                                     │   logs to CloudWatch /ecs/cloud-tile-service)
                                      ▼
                                    S3 bucket ──► CloudFront ──► SnowViz web app (app/*) + map data (data/*)
                                   tiles.planet.com ──► CloudFront /planet-tiles/* (Planet key added at the edge)
 ECS task stopped with error ──► EventBridge rule ──► SNS ──► email
 SnowViz repo push to main ──► GitHub Actions (OIDC role) ──► s3://<bucket>/app/ + CloudFront invalidation
 ```
+
+A run is split in two tasks because most of its time is Planet preparing the orders (13–22 minutes
+measured), which needs no compute: the small order task waits, then starts the processing task. If
+the Fargate vCPU limit is reached at that point, the order task keeps retrying (every minute, up to
+4 hours) instead of failing. `run_date.sh --wait` follows both. Without `PROCESS_TASK_DEFINITION`
+(local runs, tests) one process does everything.
 
 Everything is defined in Terraform under `infra/`. Fargate fits this workload: one long batch job a
 day, with no 15-minute limit (unlike Lambda), up to 200 GiB of scratch disk, and no cost between runs.
@@ -54,6 +66,7 @@ day, with no 15-minute limit (unlike Lambda), up to 200 GiB of scratch disk, and
 | `tile_service/pipeline.py` | Orchestrates a run; `python -m tile_service` is the container entry point |
 | `tile_service/config.py` | Settings from environment variables |
 | `tile_service/storage.py` | S3 reads/writes and parallel tile upload |
+| `tile_service/handoff.py` | Order task: starts the processing task once the orders are ready |
 | `tile_service/planet.py` | Runs `pcf`, waits for and downloads Planet orders |
 | `tile_service/tiles.py` | GDAL processing and `gdal2tiles` |
 | `tile_service/snow.py` | SnowSeg inference, mask coloring and snow cover tiles |
@@ -85,8 +98,10 @@ Set on the ECS task by Terraform; override or add values with `extra_environment
 | `ORDER_TIMEOUT_SECONDS` | `14400` | Give up waiting for a Planet order after this long |
 | `ORDER_POLL_SECONDS` | `30` | Order status polling interval |
 | `UPLOAD_WORKERS` | `32` | Parallel S3 uploads |
-| `MAX_CLOUDS` | `20` | Skip a date for an AOI above this UDM2 cloud percentage (`100`: no screening) |
+| `MAX_CLOUDS` | `50` | Skip a date for an AOI above this UDM2 cloud percentage (`100`: no screening) |
 | `CLOUD_MASK_TYPES` | `cloud,shadow` | UDM2 classes counted as cloud for `MAX_CLOUDS` (`pcf -m`) |
+| `PROCESS_TASK_DEFINITION`, `ECS_CLUSTER`, `TASK_SUBNETS`, `TASK_SECURITY_GROUPS`, `ASSIGN_PUBLIC_IP` | set by Terraform on the order task | Where to start the processing task; unset: one task does everything |
+| `ORDER_IDS` | set by the order task | Finished orders for the processing task to process |
 | `FORCE` | unset | `1` re-runs a date already in the processed-dates list (`run_date.sh --force`) |
 | `HARMONIZE` | `Sentinel-2` | Planet harmonize target for orders; `none` for none |
 | `SATELLITES` | (all) | Comma-separated PlanetScope generations to order (`pcf -s`), e.g. `PS2.SD,PSB.SD` to skip Dove Classic (PS2), which saturates over bright snow. `scripts/run_date.sh` passes it through when set |
@@ -226,5 +241,6 @@ credentials. CI (`.github/workflows/ci.yml`) also validates the Terraform and bu
 
 - `pcf --order` places orders before the coverage check, so a skipped run can still use Planet quota.
   This is how the previous version behaved too.
-- Costs at the defaults (4 vCPU / 16 GB, about 1 hour a day): about $7/month for Fargate, plus S3 storage
+- Costs at the defaults (order task 0.5 vCPU / 2 GB while Planet prepares the orders, processing task
+  4 vCPU / 16 GB for about 10–15 minutes): a few dollars a month for Fargate, plus S3 storage
   ($0.023/GB-month), S3 PUT requests ($0.005 per 1,000 tiles), and CloudFront transfer.

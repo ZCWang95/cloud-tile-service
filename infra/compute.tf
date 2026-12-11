@@ -130,6 +130,29 @@ data "aws_iam_policy_document" "task" {
     resources = ["${aws_s3_bucket.tiles.arn}/${var.tiles_prefix}/*", "${aws_s3_bucket.tiles.arn}/${var.snow_prefix}/*"]
   }
 
+  # The order task starts the processing task once its orders are ready.
+  statement {
+    sid       = "StartProcessingTask"
+    actions   = ["ecs:RunTask"]
+    resources = ["arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:task-definition/${var.name}-process:*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.main.arn]
+    }
+  }
+
+  statement {
+    sid       = "PassTaskRoles"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.execution.arn, aws_iam_role.task.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
+    }
+  }
+
   # Lets a missing state file come back as 404 rather than 403.
   statement {
     sid       = "ListBucket"
@@ -144,8 +167,44 @@ resource "aws_iam_role_policy" "task" {
   policy = data.aws_iam_policy_document.task.json
 }
 
-resource "aws_ecs_task_definition" "app" {
-  family                   = var.name
+locals {
+  # One image, two task definitions:
+  #  - "app" (family var.name, small): checks the date, places the Planet orders, waits for them
+  #    and then starts the processing task. The schedule, the GitHub workflow and run_date.sh all
+  #    start this one, so nothing that starts runs had to change.
+  #  - "process" (family <name>-process, var.task_cpu/var.task_memory): downloads the finished
+  #    orders and builds the basemap and snow cover tiles. It only runs once the orders are ready,
+  #    so no 4 vCPU task sits idle (and holds Fargate vCPU quota) while Planet prepares them.
+  container_base = {
+    name      = "tile-service"
+    image     = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
+    essential = true
+    secrets = [{
+      name      = "PL_API_KEY"
+      valueFrom = local.planet_secret_arn
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app.name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "run"
+      }
+    }
+  }
+
+  order_environment = merge(local.container_environment, {
+    TILE_PROCESSES          = "1"
+    PROCESS_TASK_DEFINITION = aws_ecs_task_definition.process.family
+    ECS_CLUSTER             = aws_ecs_cluster.main.name
+    TASK_SUBNETS            = join(",", local.subnet_ids)
+    TASK_SECURITY_GROUPS    = aws_security_group.task.id
+    ASSIGN_PUBLIC_IP        = var.assign_public_ip ? "ENABLED" : "DISABLED"
+  })
+}
+
+resource "aws_ecs_task_definition" "process" {
+  family                   = "${var.name}-process"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = var.task_cpu
@@ -162,26 +221,28 @@ resource "aws_ecs_task_definition" "app" {
     cpu_architecture        = "X86_64"
   }
 
-  container_definitions = jsonencode([{
-    name      = "tile-service"
-    image     = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
-    essential = true
-    environment = [
-      for k, v in local.container_environment : { name = k, value = v }
-    ]
-    secrets = [{
-      name      = "PL_API_KEY"
-      valueFrom = local.planet_secret_arn
-    }]
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        awslogs-group         = aws_cloudwatch_log_group.app.name
-        awslogs-region        = var.region
-        awslogs-stream-prefix = "run"
-      }
-    }
-  }])
+  container_definitions = jsonencode([merge(local.container_base, {
+    environment = [for k, v in local.container_environment : { name = k, value = v }]
+  })])
+}
+
+resource "aws_ecs_task_definition" "app" {
+  family                   = var.name
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.order_task_cpu
+  memory                   = var.order_task_memory
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([merge(local.container_base, {
+    environment = [for k, v in local.order_environment : { name = k, value = v }]
+  })])
 }
 
 # Networking: outbound only (Planet API, S3, ECR). No inbound ports.

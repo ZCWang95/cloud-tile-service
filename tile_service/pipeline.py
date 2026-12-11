@@ -10,13 +10,14 @@ from tile_service.config import ConfigError, Settings
 from tile_service.planet import OrdersClient, fetch_composites, find_orders
 from tile_service.storage import S3Storage, file_count
 from tile_service.tiles import build_tiles
-from tile_service import snow
+from tile_service import handoff, snow
 
 logger = logging.getLogger(__name__)
 
 SKIPPED_EXISTS = "Skipped - date already exists"
 SKIPPED_COVERAGE = "Skipped - less coverage"
 SUCCESS = "Tiles generated successfully"
+HANDED_OFF = "Orders ready - processing task started"
 
 
 def processed_dates(state: str) -> set:
@@ -40,23 +41,37 @@ def run(settings: Settings, storage: S3Storage, orders: OrdersClient, today: Opt
     if already_done:
         logger.info("The date %s exists already; FORCE is set, so running it again.", run_date)
 
-    aoi = storage.read_text(settings.aoi_key)
-    if aoi is None:
-        raise RuntimeError(f"AOI s3://{settings.bucket}/{settings.aoi_key} not found")
+    if settings.order_ids:
+        # Processing task: the order task already placed these orders and waited for them.
+        order_ids = list(settings.order_ids)
+        logger.info("Processing orders %s", order_ids)
+    else:
+        aoi = storage.read_text(settings.aoi_key)
+        if aoi is None:
+            raise RuntimeError(f"AOI s3://{settings.bucket}/{settings.aoi_key} not found")
+        work = Path(settings.work_dir)
+        work.mkdir(parents=True, exist_ok=True)
+        aoi_path = work / "aoi.geojson"
+        aoi_path.write_text(aoi, encoding="utf-8")
+        feature_count = len(json.loads(aoi).get("features", []))
+
+        order_ids = find_orders(str(aoi_path), run_date, settings.min_cover, str(work), settings.harmonize,
+                                settings.max_clouds, settings.cloud_mask_types, settings.satellites)
+        logger.info("Orders placed: %s", order_ids)
+        # max(1, ...): with one AOI feature, floor(0.5) would let a run with no orders through.
+        if len(order_ids) < max(1, math.floor(feature_count * settings.min_order_fraction)):
+            logger.info("Skipping: %d orders for %d AOI features.", len(order_ids), feature_count)
+            return SKIPPED_COVERAGE
+
+        if settings.process_task_definition:
+            # Order task: wait here (0.5 vCPU) rather than in the 4 vCPU processing task.
+            for order_id in order_ids:
+                orders.wait(order_id)
+            handoff.start_processing(settings, run_date, order_ids)
+            return HANDED_OFF
+
     work = Path(settings.work_dir)
     work.mkdir(parents=True, exist_ok=True)
-    aoi_path = work / "aoi.geojson"
-    aoi_path.write_text(aoi, encoding="utf-8")
-    feature_count = len(json.loads(aoi).get("features", []))
-
-    order_ids = find_orders(str(aoi_path), run_date, settings.min_cover, str(work), settings.harmonize,
-                            settings.max_clouds, settings.cloud_mask_types, settings.satellites)
-    logger.info("Orders placed: %s", order_ids)
-    # max(1, ...): with one AOI feature, floor(0.5) would let a run with no orders through.
-    if len(order_ids) < max(1, math.floor(feature_count * settings.min_order_fraction)):
-        logger.info("Skipping: %d orders for %d AOI features.", len(order_ids), feature_count)
-        return SKIPPED_COVERAGE
-
     composites = fetch_composites(orders, order_ids, str(work / "downloads"), str(work / "basemaps"))
     if not composites:
         raise RuntimeError("Orders completed but produced no composite.tif files")
