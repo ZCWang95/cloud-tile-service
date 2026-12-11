@@ -88,6 +88,7 @@ Set on the ECS task by Terraform; override or add values with `extra_environment
 | `MAX_CLOUDS` | `20` | Skip a date for an AOI above this UDM2 cloud percentage (`100`: no screening) |
 | `CLOUD_MASK_TYPES` | `cloud,shadow` | UDM2 classes counted as cloud for `MAX_CLOUDS` (`pcf -m`) |
 | `HARMONIZE` | `Sentinel-2` | Planet harmonize target for orders; `none` for none |
+| `SATELLITES` | (all) | Comma-separated PlanetScope generations to order (`pcf -s`), e.g. `PS2.SD,PSB.SD` to skip Dove Classic (PS2), which saturates over bright snow. `scripts/run_date.sh` passes it through when set |
 | `SNOW_WEIGHTS` | set in the image | SnowSeg UNet state dict; `none` skips snow cover |
 | `SNOW_PREFIX` | `data/asu_snow` | Where snow cover tiles are written |
 | `SNOW_DATES_KEY` | `data/asu_snow_dates.txt` | Snow cover dates list (YYYY-MM-DD) |

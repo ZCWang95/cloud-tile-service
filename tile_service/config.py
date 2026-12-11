@@ -34,6 +34,9 @@ class Settings:
     # Skip a date for an AOI when UDM2 cloud_mask_types cover more than this percent of it (100: off).
     max_clouds: int = 20
     cloud_mask_types: Tuple[str, ...] = ("cloud", "shadow")
+    # Restrict orders to these PlanetScope generations (pcf -s), e.g. ("PS2.SD", "PSB.SD") to skip
+    # Dove Classic (PS2), which saturates over bright snow. Empty: every generation.
+    satellites: Tuple[str, ...] = ()
     # SnowSeg UNet state dict; snow cover is skipped when empty. The image sets it.
     snow_weights: str = ""
     snow_prefix: str = "data/asu_snow"
@@ -83,6 +86,8 @@ class Settings:
             overrides["min_order_fraction"] = float(env["MIN_ORDER_FRACTION"])
         if "CLOUD_MASK_TYPES" in env:
             overrides["cloud_mask_types"] = tuple(t.strip() for t in env["CLOUD_MASK_TYPES"].split(",") if t.strip())
+        if "SATELLITES" in env:
+            overrides["satellites"] = tuple(t.strip() for t in env["SATELLITES"].split(",") if t.strip())
         if "HARMONIZE" in env:
             value = env["HARMONIZE"].strip()
             overrides["harmonize"] = "" if value.lower() in ("", "none", "off") else value

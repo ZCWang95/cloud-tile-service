@@ -46,7 +46,7 @@ def test_skips_when_too_few_orders(settings, monkeypatch):
 def test_success_uploads_then_records_date(settings, monkeypatch):
     storage = FakeStorage({settings.state_key: "2024-01-01", settings.aoi_key: AOI})
     calls = {}
-    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work, harmonize, max_clouds, mask_types: calls.setdefault("date", date) and ["a", "b"])
+    monkeypatch.setattr(pipeline, "find_orders", lambda aoi, date, cover, work, harmonize, max_clouds, mask_types, satellites: calls.setdefault("date", date) and ["a", "b"])
     monkeypatch.setattr(pipeline, "fetch_composites", lambda *a: [Path("a.tif")])
 
     def fake_build_tiles(tifs, out_dir, scratch, **kwargs):
