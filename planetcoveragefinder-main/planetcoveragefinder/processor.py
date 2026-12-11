@@ -139,7 +139,7 @@ class Processor(object):
             aoi.status("searching for coverage between {} and {}".format(d2.strftime("%Y-%m-%d"), date.strftime("%Y-%m-%d")))
         filters = [d1_filter, d2_filter, geom_filter]
         if self.satellite:
-            sat_filter = api.filters.string_filter("instrument", self.satellite)
+            sat_filter = api.filters.string_filter("instrument", *self.satellite)
             filters.append(sat_filter)
         if self.image_quality == "standard":
             quality_filter = api.filters.string_filter("quality_category", self.image_quality)
